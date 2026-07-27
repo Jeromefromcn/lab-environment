@@ -1,0 +1,30 @@
+# CLAUDE.md
+
+Keep any additions to this file short and direct.
+
+## Project
+
+Docker Compose orchestration for an agent ops-troubleshooting sandbox. Simulates a microservices production environment with injectable faults, used to train and evaluate an SRE/RCA agent.
+
+## Repo role
+
+This repo owns: compose files, chaos scenario configs, build/eval scripts, observability configs (Prometheus/Grafana/Loki). It does NOT own application source code (see [`spring-petclinic-microservices`](https://github.com/Jeromefromcn/spring-petclinic-microservices) fork) or the MCP tool server (see [`ops-agent-toolkit-mcp`](https://github.com/Jeromefromcn/ops-agent-toolkit-mcp)).
+
+## Key commands
+
+- `./scripts/build.sh` — build service images from the petclinic fork, tag as `ops-lab/<service>:dev`
+- `./scripts/init-consul-kv.sh` — seed base config into Consul KV. Run after every `docker-compose up` — Consul runs in `-dev` mode and does not persist data.
+- `./scripts/inject-chaos.sh <scenario>` — trigger a fault from `scenarios/scenarios.yaml`
+- `./scripts/run-eval.sh` — batch-run all scenarios, score agent accuracy against ground truth
+- `docker-compose up -d` / `docker-compose down -v` — start / fully reset the environment
+
+## Conventions
+
+- Compose references pre-built, tagged images (`ops-lab/<service>:dev`) — it does not build from the fork's source path directly. Build and orchestration are decoupled.
+- Only expose ports actually needed in a browser (gateway, Grafana, Jaeger UI, Consul UI). Internal services (DB, Redis, Kafka, business services) stay on the compose network only.
+- Every fault scenario in `scenarios.yaml` MUST have a `ground_truth` field — evaluation is scored against it.
+- Don't add new middleware without updating `ROADMAP.md`'s component table.
+
+## Full plan
+
+See `ROADMAP.md` for phases, architecture, and rationale.
