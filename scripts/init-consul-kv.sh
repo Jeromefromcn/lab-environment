@@ -3,8 +3,13 @@
 # Consul runs in -dev mode and does NOT persist data, so this must be
 # re-run after every `docker-compose up`.
 #
-# KV layout: config/<service>/data/<key>  (matches what each service's
-# spring-cloud-starter-consul-config reads; see spring-petclinic-microservices/CLAUDE.md)
+# KV layout:
+#   config/<service>/data/<key>  — static config each service reads via
+#                                  spring-cloud-starter-consul-config at startup
+#   chaos/<service>/<name>       — chaos toggles, deliberately a SEPARATE
+#                                  top-level prefix so flipping one never
+#                                  triggers Spring Cloud Consul Config's
+#                                  watch/refresh (see spring-petclinic-microservices/CLAUDE.md)
 set -euo pipefail
 
 CONSUL_HTTP_ADDR="${CONSUL_HTTP_ADDR:-http://localhost:8600}"
@@ -27,14 +32,16 @@ for service in customers-service vets-service visits-service; do
   put "config/$service/data/db.password" "petclinic"
 done
 
-echo "-- customers-service (chaos toggles, default off)"
-put "config/customers-service/data/chaos.slow-query-enabled" "false"
-put "config/customers-service/data/chaos.downstream-error" "false"
-
-echo "-- visits-service (chaos toggles, default off)"
+echo "-- visits-service (redis config)"
 put "config/visits-service/data/redis.host" "redis"
 put "config/visits-service/data/redis.port" "6379"
-put "config/visits-service/data/chaos.redis-timeout" "false"
-put "config/visits-service/data/chaos.slow-query-enabled" "false"
+
+echo "-- customers-service (chaos toggles, default off)"
+put "chaos/customers-service/slow-query-enabled" "false"
+put "chaos/customers-service/downstream-error" "false"
+
+echo "-- visits-service (chaos toggles, default off)"
+put "chaos/visits-service/redis-timeout" "false"
+put "chaos/visits-service/slow-query-enabled" "false"
 
 echo "Done."

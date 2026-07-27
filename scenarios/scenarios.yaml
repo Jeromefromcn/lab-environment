@@ -3,30 +3,33 @@
 # Every scenario MUST have a ground_truth field — scripts/run-eval.sh scores
 # the agent's conclusion against it (see CLAUDE.md conventions).
 #
-# `trigger` writes to the same Consul KV chaos.* keys seeded (OFF) by
-# scripts/init-consul-kv.sh. These only take effect once the
-# spring-petclinic-microservices fork's chaos toggles (ROADMAP.md Phase 1)
-# are implemented — until then this file just fixes the schema and the
-# three toggles already documented in that fork's CHANGES.md.
+# `trigger` writes to the same Consul KV chaos/* keys seeded (OFF) by
+# scripts/init-consul-kv.sh. These live under a `chaos/` prefix, deliberately
+# separate from the `config/` prefix Spring Cloud Consul Config watches, so
+# flipping a toggle never triggers that library's app-wide config-refresh/
+# rebind path — see spring-petclinic-microservices/CLAUDE.md. These only take
+# effect once the spring-petclinic-microservices fork's chaos toggles
+# (ROADMAP.md Phase 1) are implemented — until then this file just fixes the
+# schema and the three toggles already documented in that fork's CHANGES.md.
 
 chaos_scenarios:
   - name: customers_slow_query
     target: customers-service
     type: resource_exhaustion
-    trigger: "consul kv put config/customers-service/data/chaos.slow-query-enabled true"
-    reset: "consul kv put config/customers-service/data/chaos.slow-query-enabled false"
+    trigger: "consul kv put chaos/customers-service/slow-query-enabled true"
+    reset: "consul kv put chaos/customers-service/slow-query-enabled false"
     ground_truth: "Artificial delay injected before the DB query in customers-service, causing elevated request latency and P99 spikes."
 
   - name: customers_downstream_error
     target: customers-service
     type: dependency_failure
-    trigger: "consul kv put config/customers-service/data/chaos.downstream-error true"
-    reset: "consul kv put config/customers-service/data/chaos.downstream-error false"
+    trigger: "consul kv put chaos/customers-service/downstream-error true"
+    reset: "consul kv put chaos/customers-service/downstream-error false"
     ground_truth: "The aggregation endpoint's server-side call from customers-service to visits-service is forced to return an error, causing the owner visit-history lookup to fail."
 
   - name: visits_redis_timeout
     target: visits-service
     type: dependency_failure
-    trigger: "consul kv put config/visits-service/data/chaos.redis-timeout true"
-    reset: "consul kv put config/visits-service/data/chaos.redis-timeout false"
+    trigger: "consul kv put chaos/visits-service/redis-timeout true"
+    reset: "consul kv put chaos/visits-service/redis-timeout false"
     ground_truth: "Redis connection times out for visits-service, exhausting the connection pool and causing query failures/timeouts."

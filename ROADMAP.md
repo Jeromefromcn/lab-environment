@@ -104,7 +104,7 @@ services:
 
 **目标**：能一键开关故障场景，每个场景都有明确的"正确答案"。
 
-1. 在 fork 的业务服务里埋故障开关（读 Consul KV，配 `@RefreshScope` 做动态生效）：慢查询、抛异常、跨服务调用超时、Redis 连接失败
+1. 在 fork 的业务服务里埋故障开关（读 Consul KV 的 `chaos/<service>/<name>` 路径——特意跟 `config/` 分开，避免触发 Spring Cloud Consul Config 自带的全局配置刷新/rebind；用一个独立的轻量 watcher 直接监听这个前缀、更新内存里的标志位，不走 `@ConfigurationProperties`/`ContextRefresher`）：慢查询、抛异常、跨服务调用超时、Redis 连接失败
 2. 引入 Toxiproxy 卡在 PostgreSQL/Redis 前面，做连接层故障（超时、断连、延迟）
 3. 引入 Pumba 做容器级故障（网络延迟、丢包、kill 容器）
 4. 写 `scenarios.yaml`，每个场景记录：触发方式、影响面、**ground_truth（真实根因）**
@@ -128,7 +128,7 @@ chaos_scenarios:
   - name: redis_connection_timeout
     target: visits-service
     type: dependency_failure
-    trigger: "consul kv put config/visits-service/data/chaos.redis-timeout true"
+    trigger: "consul kv put chaos/visits-service/redis-timeout true"
     ground_truth: "Redis 连接池耗尽，导致 Visits Service 查询超时"
   - name: mysql_slow_query
     target: customers-service
