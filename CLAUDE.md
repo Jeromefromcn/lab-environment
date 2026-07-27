@@ -10,6 +10,19 @@ Docker Compose orchestration for an agent ops-troubleshooting sandbox. Simulates
 
 This repo owns: compose files, chaos scenario configs, build/eval scripts, observability configs (Prometheus/Grafana/Loki). It does NOT own application source code (see [`spring-petclinic-microservices`](https://github.com/Jeromefromcn/spring-petclinic-microservices) fork) or the MCP tool server (see [`ops-agent-toolkit-mcp`](https://github.com/Jeromefromcn/ops-agent-toolkit-mcp)).
 
+## Cross-repo contract
+
+These 3 repos don't share Claude Code session context — a session working in the fork or MCP repo has no memory of what this repo assumes. This file is the single source of truth for every value shared across repos; the fork's and MCP's `CLAUDE.md` link here instead of repeating them. **Before implementing anything in the fork or MCP repo that touches Consul KV, service discovery, or DB config, read this table first.**
+
+| Concern | Convention | Consumed by |
+|---|---|---|
+| Consul KV static config | `config/<service>/data/<key>` (`db.host`, `db.port`, `db.name`, `db.user`, `db.password`, `redis.host`, `redis.port`) — seeded by `scripts/init-consul-kv.sh` | fork services, via `spring-cloud-starter-consul-config` (DB config not yet consumed on the fork side — see its `CHANGES.md`) |
+| Consul KV chaos toggles | `chaos/<service>/<name>` — a separate top-level prefix, deliberately NOT under `config/`, so a toggle write never triggers Spring Cloud Consul Config's watch/refresh | fork's chaos-toggle watcher (planned, not yet implemented — see fork's `CHANGES.md`); MCP's `toggle_chaos_scenario` / `get_active_chaos_scenario` |
+| Service names | `customers-service`, `vets-service`, `visits-service`, `api-gateway` — must equal `spring.application.name` in each fork service | Consul discovery, both KV conventions above, `docker-compose.yml` service names |
+| DB names | `customers`, `vets`, `visits` (`POSTGRES_MULTIPLE_DATABASES` in `docker-compose.yml`) — must equal the `db.name` KV value seeded per service | fork's datasource config (planned, not yet implemented) |
+| Chaos toggle names | `slow-query-enabled`, `downstream-error` (customers-service); `redis-timeout`, `slow-query-enabled` (visits-service) | `scripts/init-consul-kv.sh`, `scenarios/scenarios.yaml`, fork's chaos toggles (planned), MCP |
+| Services actually deployed | Only `customers-service`, `vets-service`, `visits-service`, `api-gateway` are built/run. `admin-server` and `genai-service` exist in the fork's Maven reactor but are never built into `ops-lab/*` images or referenced in `docker-compose.yml` — no further work should target them | `scripts/build.sh`, `docker-compose.yml` |
+
 ## Key commands
 
 - `./scripts/build.sh` — build service images from the petclinic fork + the MCP server image, tag all as `ops-lab/<service>:dev`
