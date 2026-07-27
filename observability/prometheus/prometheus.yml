@@ -1,0 +1,25 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: consul
+    static_configs:
+      - targets: ["consul:8500"]
+
+  # Business services expose Spring Boot Actuator's Prometheus endpoint.
+  # Uncomment/extend as each service comes online (Phase 0).
+  - job_name: spring-boot-services
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - "customers-service:8081"
+          - "vets-service:8083"
+          - "visits-service:8082"
+          - "api-gateway:8080"
+        labels:
+          env: lab

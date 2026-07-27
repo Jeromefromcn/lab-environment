@@ -1,0 +1,13 @@
+.env
+docker-compose.override.yml
+
+eval/results/
+*.log
+
+.venv/
+__pycache__/
+*.pyc
+
+.vscode/
+.idea/
+.DS_Store

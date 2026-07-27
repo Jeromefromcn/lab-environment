@@ -12,7 +12,7 @@ This repo owns: compose files, chaos scenario configs, build/eval scripts, obser
 
 ## Key commands
 
-- `./scripts/build.sh` — build service images from the petclinic fork, tag as `ops-lab/<service>:dev`
+- `./scripts/build.sh` — build service images from the petclinic fork + the MCP server image, tag all as `ops-lab/<service>:dev`
 - `./scripts/init-consul-kv.sh` — seed base config into Consul KV. Run after every `docker-compose up` — Consul runs in `-dev` mode and does not persist data.
 - `./scripts/inject-chaos.sh <scenario>` — trigger a fault from `scenarios/scenarios.yaml`
 - `./scripts/run-eval.sh` — batch-run all scenarios, score agent accuracy against ground truth
@@ -24,6 +24,8 @@ This repo owns: compose files, chaos scenario configs, build/eval scripts, obser
 - Only expose ports actually needed in a browser (gateway, Grafana, Jaeger UI, Consul UI). Internal services (DB, Redis, Kafka, business services) stay on the compose network only.
 - Every fault scenario in `scenarios.yaml` MUST have a `ground_truth` field — evaluation is scored against it.
 - Don't add new middleware without updating `ROADMAP.md`'s component table.
+- Every service sets `TZ: Asia/Hong_Kong` — this host runs other projects, keep container timestamps/logs on local time.
+- Every service sets a bounded `logging` driver (`json-file`, `max-size: 10m`, `max-file: 3`) and a `deploy.resources.limits.memory` — this is a shared host, don't let one container's logs or memory use run unbounded.
 
 ## Full plan
 
