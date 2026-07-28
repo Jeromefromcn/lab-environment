@@ -9,6 +9,18 @@ set -euo pipefail
 FORK_DIR="${FORK_DIR:-../spring-petclinic-microservices}"
 MCP_DIR="${MCP_DIR:-../ops-agent-toolkit-mcp}"
 
+# The fork's pom.xml defaults container.platform to linux/amd64. On an arm64
+# host that forces QEMU emulation, which crashes during
+# `java -Djarmode=layertools -jar application.jar extract` (exit 255).
+# Default to the host's native arch so the build stays native; override with
+# CONTAINER_PLATFORM if a specific target is needed.
+case "$(uname -m)" in
+  x86_64) DEFAULT_PLATFORM=linux/amd64 ;;
+  aarch64|arm64) DEFAULT_PLATFORM=linux/arm64 ;;
+  *) DEFAULT_PLATFORM="" ;;
+esac
+CONTAINER_PLATFORM="${CONTAINER_PLATFORM:-$DEFAULT_PLATFORM}"
+
 if [ ! -d "$FORK_DIR" ]; then
   echo "error: fork not found at '$FORK_DIR'. Set FORK_DIR to its path." >&2
   exit 1
@@ -33,7 +45,8 @@ echo "Building modules: $MODULES"
 (
   cd "$FORK_DIR"
   ./mvnw -pl "$MODULES" -am clean install \
-    -PbuildDocker -Ddocker.image.prefix=ops-lab -DskipTests
+    -PbuildDocker -Ddocker.image.prefix=ops-lab -DskipTests \
+    ${CONTAINER_PLATFORM:+-Dcontainer.platform=$CONTAINER_PLATFORM}
 )
 
 for module in "${!SERVICES[@]}"; do
