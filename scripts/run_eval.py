@@ -9,6 +9,7 @@ design, including why the agent/judge run from a throwaway temp-dir cwd
 instead of this repo (this repo's own CLAUDE.md documents the answer key).
 """
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -112,6 +113,58 @@ def run_agent(symptom, timeout_s=AGENT_TIMEOUT_S):
         "cost_usd": result_obj.get("total_cost_usd", 0),
         "is_error": result_obj.get("is_error", False),
     }
+
+
+def run_judge(agent_result, ground_truth, timeout_s=JUDGE_TIMEOUT_S):
+    prompt = f'''Agent's conclusion:
+"""
+{agent_result}
+"""
+
+Known ground truth:
+"""
+{ground_truth}
+"""
+
+Judge whether the agent's conclusion identifies the true root cause, and whether it fabricates any evidence not obtainable from the tools it used. Output only this JSON, no other text:
+{{"root_cause_match": "hit or partial or miss", "hallucinated": true or false, "hallucination_note": "...", "reasoning": "..."}}'''
+
+    fallback = {
+        "root_cause_match": "miss", "hallucinated": False,
+        "hallucination_note": "", "reasoning": "",
+    }
+
+    with tempfile.TemporaryDirectory() as workdir:
+        try:
+            proc = subprocess.run(
+                ["claude", "-p", prompt, "--output-format", "json"],
+                cwd=workdir,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=timeout_s,
+            )
+        except subprocess.TimeoutExpired:
+            return {**fallback, "reasoning": "judge timed out"}
+
+    try:
+        outer = json.loads(proc.stdout)
+        text = outer.get("result", "")
+    except json.JSONDecodeError:
+        text = proc.stdout
+
+    match = re.search(r"\{.*\}", text, re.DOTALL)
+    if not match:
+        return {**fallback, "reasoning": "judge produced no parseable JSON"}
+
+    try:
+        verdict = json.loads(match.group(0))
+    except json.JSONDecodeError:
+        return {**fallback, "reasoning": "judge JSON failed to parse"}
+
+    for key in ("root_cause_match", "hallucinated", "hallucination_note", "reasoning"):
+        verdict.setdefault(key, fallback[key])
+    return verdict
 
 
 if __name__ == "__main__":
