@@ -8,12 +8,14 @@ See docs/superpowers/specs/2026-07-30-eval-harness-design.md for the full
 design, including why the agent/judge run from a throwaway temp-dir cwd
 instead of this repo (this repo's own CLAUDE.md documents the answer key).
 """
+import argparse
 import json
 import re
 import subprocess
 import sys
 import tempfile
 import time
+from datetime import datetime
 from pathlib import Path
 
 import yaml
@@ -167,8 +169,74 @@ Judge whether the agent's conclusion identifies the true root cause, and whether
     return verdict
 
 
+def run_scenario(scenario, results_dir):
+    name = scenario["name"]
+    print(f"=== {name} ===")
+
+    print("  injecting...")
+    inject(name)
+    time.sleep(WAIT_S)
+
+    try:
+        print(f"  running agent (timeout {AGENT_TIMEOUT_S}s)...")
+        agent = run_agent(scenario["symptom"])
+    finally:
+        print("  resetting...")
+        reset(name)
+        time.sleep(WAIT_S)
+
+    print("  judging...")
+    verdict = run_judge(agent["result"], scenario["ground_truth"])
+
+    result = {
+        "scenario": name,
+        "target": scenario["target"],
+        "symptom": scenario["symptom"],
+        "ground_truth": scenario["ground_truth"],
+        "agent_result": agent["result"],
+        "tool_call_count": agent["tool_call_count"],
+        "duration_ms": agent["duration_ms"],
+        "cost_usd": agent["cost_usd"],
+        "verdict": verdict,
+    }
+    out_path = results_dir / f"{name}.json"
+    out_path.write_text(json.dumps(result, indent=2))
+    print(f"  -> {out_path}")
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scenario", help="Run only this scenario by name (default: all)")
+    args = parser.parse_args()
+
+    all_scenarios = load_scenarios()
+    scenarios = all_scenarios
+    if args.scenario:
+        scenarios = [s for s in all_scenarios if s["name"] == args.scenario]
+        if not scenarios:
+            print(f"Unknown scenario: {args.scenario}", file=sys.stderr)
+            sys.exit(1)
+
+    print("Pre-flight: resetting all known scenarios...")
+    for s in all_scenarios:
+        reset(s["name"])
+
+    run_id = datetime.now().strftime("%Y%m%d-%H%M%S")
+    results_dir = REPO_ROOT / "eval" / "results" / run_id
+    results_dir.mkdir(parents=True, exist_ok=True)
+
+    for scenario in scenarios:
+        try:
+            run_scenario(scenario, results_dir)
+        except Exception as e:
+            print(f"  ERROR: {e}", file=sys.stderr)
+            (results_dir / f"{scenario['name']}.json").write_text(
+                json.dumps({"scenario": scenario["name"], "error": str(e)}, indent=2)
+            )
+
+    print(f"\nResults written to {results_dir}")
+
+
 if __name__ == "__main__":
-    # Manual smoke check for this task only; Task 6 replaces this with the
-    # real CLI.
-    for s in load_scenarios():
-        print(s["name"], "->", s["target"])
+    main()
