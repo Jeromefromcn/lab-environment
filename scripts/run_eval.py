@@ -40,7 +40,6 @@ ALLOWED_TOOLS = ",".join([
     "mcp__ops-toolkit__search_traces",
     "mcp__ops-toolkit__get_service_health",
     "mcp__ops-toolkit__get_service_config",
-    "mcp__ops-toolkit__get_active_chaos_scenario",
 ])
 
 # --allowedTools alone is not an exclusive whitelist: user/project-scope
@@ -48,10 +47,21 @@ ALLOWED_TOOLS = ",".join([
 # apply to any `claude -p` invocation regardless of --allowedTools. Deny
 # overrides allow, so --disallowedTools is what actually closes the agent
 # and judge into their intended read-only/no-tool sandboxes.
+#
+# get_active_chaos_scenario is deliberately excluded too, not just
+# toggle_chaos_scenario: it returns the exact toggle name of whatever fault
+# is active, system-wide, unscoped by service — and this project's toggle
+# names are self-describing mechanisms (slow-query-enabled,
+# downstream-error, redis-timeout), so calling it is a one-shot answer key,
+# not a realistic ops signal. A live run confirmed the diagnosing agent
+# reaches its conclusion from this single call and treats logs/metrics/
+# traces as decoration rather than evidence — never give it to the agent
+# under test.
 DISALLOWED_TOOLS = ",".join([
     "Bash", "Read", "Write", "Edit", "NotebookEdit",
     "Glob", "Grep", "WebFetch", "WebSearch", "Task",
     "mcp__ops-toolkit__toggle_chaos_scenario",
+    "mcp__ops-toolkit__get_active_chaos_scenario",
 ])
 
 
