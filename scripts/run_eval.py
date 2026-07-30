@@ -11,6 +11,7 @@ instead of this repo (this repo's own CLAUDE.md documents the answer key).
 import json
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -56,6 +57,61 @@ def reset(name):
         [str(SCRIPT_DIR / "inject-chaos.sh"), name, "--reset"],
         check=True, capture_output=True, text=True,
     )
+
+
+def run_agent(symptom, timeout_s=AGENT_TIMEOUT_S):
+    prompt = f"{symptom} Please investigate the root cause and report your conclusion."
+    with tempfile.TemporaryDirectory() as workdir:
+        try:
+            proc = subprocess.run(
+                [
+                    "claude", "-p", prompt,
+                    "--strict-mcp-config", "--mcp-config", str(MCP_CONFIG_PATH),
+                    "--allowedTools", ALLOWED_TOOLS,
+                    "--output-format", "stream-json", "--verbose",
+                ],
+                cwd=workdir,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=timeout_s,
+            )
+        except subprocess.TimeoutExpired:
+            return {
+                "tool_call_count": 0, "result": "", "duration_ms": timeout_s * 1000,
+                "cost_usd": 0, "is_error": True, "error": "agent timed out",
+            }
+
+    tool_call_count = 0
+    result_obj = None
+    for line in proc.stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if obj.get("type") == "assistant":
+            content = obj.get("message", {}).get("content", [])
+            tool_call_count += sum(1 for c in content if c.get("type") == "tool_use")
+        elif obj.get("type") == "result":
+            result_obj = obj
+
+    if result_obj is None:
+        return {
+            "tool_call_count": tool_call_count, "result": "", "duration_ms": 0,
+            "cost_usd": 0, "is_error": True,
+            "error": "no result line in agent output",
+        }
+
+    return {
+        "tool_call_count": tool_call_count,
+        "result": result_obj.get("result", ""),
+        "duration_ms": result_obj.get("duration_ms", 0),
+        "cost_usd": result_obj.get("total_cost_usd", 0),
+        "is_error": result_obj.get("is_error", False),
+    }
 
 
 if __name__ == "__main__":
