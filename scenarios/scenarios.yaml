@@ -16,6 +16,7 @@ chaos_scenarios:
   - name: customers_slow_query
     target: customers-service
     type: resource_exhaustion
+    symptom: "Grafana shows customers-service P99 latency spiking from its usual ~50ms to 3s+; the owner detail page is visibly sluggish."
     trigger: "consul kv put chaos/customers-service/slow-query-enabled true"
     reset: "consul kv put chaos/customers-service/slow-query-enabled false"
     ground_truth: "Artificial delay injected before the DB query in customers-service, causing elevated request latency and P99 spikes."
@@ -23,6 +24,7 @@ chaos_scenarios:
   - name: customers_downstream_error
     target: customers-service
     type: dependency_failure
+    symptom: "The owner detail page's pet visit-history section fails to load; users see a generic error, and it started right after a recent change to the aggregation endpoint."
     trigger: "consul kv put chaos/customers-service/downstream-error true"
     reset: "consul kv put chaos/customers-service/downstream-error false"
     ground_truth: "The aggregation endpoint's server-side call from customers-service to visits-service is forced to return an error, causing the owner visit-history lookup to fail."
@@ -30,6 +32,7 @@ chaos_scenarios:
   - name: visits_redis_timeout
     target: visits-service
     type: dependency_failure
+    symptom: "visits-service P99 latency has spiked and a growing share of requests to the visit-history endpoint are failing outright, with no clear pattern in request size or owner."
     trigger: "consul kv put chaos/visits-service/redis-timeout true"
     reset: "consul kv put chaos/visits-service/redis-timeout false"
     ground_truth: "Redis connection times out for visits-service, exhausting the connection pool and causing query failures/timeouts."
