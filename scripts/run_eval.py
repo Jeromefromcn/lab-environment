@@ -110,17 +110,23 @@ def run_agent(symptom, timeout_s=AGENT_TIMEOUT_S):
         "--model", MODEL,
         "--output-format", "stream-json", "--verbose",
     ]
+    timed_out = False
     try:
         proc = _run_claude_isolated(argv, timeout_s)
-    except subprocess.TimeoutExpired:
-        return {
-            "tool_call_count": 0, "result": "", "duration_ms": timeout_s * 1000,
-            "cost_usd": 0, "is_error": True, "error": "agent timed out",
-        }
+        stdout, stderr, returncode = proc.stdout, proc.stderr, proc.returncode
+    except subprocess.TimeoutExpired as e:
+        # TimeoutExpired.stdout/.stderr hold whatever was captured before the
+        # kill (always bytes, even with text=True on the run() call that
+        # raised it) — decode so a timeout still yields real tool_call_count
+        # and a transcript instead of a blank slate.
+        timed_out = True
+        stdout = (e.stdout or b"").decode("utf-8", errors="replace")
+        stderr = (e.stderr or b"").decode("utf-8", errors="replace")
+        returncode = None
 
     tool_call_count = 0
     result_obj = None
-    for line in proc.stdout.splitlines():
+    for line in stdout.splitlines():
         line = line.strip()
         if not line:
             continue
@@ -134,14 +140,22 @@ def run_agent(symptom, timeout_s=AGENT_TIMEOUT_S):
         elif obj.get("type") == "result":
             result_obj = obj
 
+    if timed_out:
+        return {
+            "tool_call_count": tool_call_count, "result": "", "duration_ms": timeout_s * 1000,
+            "cost_usd": 0, "is_error": True, "error": "agent timed out",
+            "raw_stream": stdout,
+        }
+
     if result_obj is None:
         return {
             "tool_call_count": tool_call_count, "result": "", "duration_ms": 0,
             "cost_usd": 0, "is_error": True,
             "error": (
-                f"no result line in agent output (exit {proc.returncode}): "
-                f"{proc.stderr[-500:]}"
+                f"no result line in agent output (exit {returncode}): "
+                f"{stderr[-500:]}"
             ),
+            "raw_stream": stdout,
         }
 
     return {
@@ -150,6 +164,7 @@ def run_agent(symptom, timeout_s=AGENT_TIMEOUT_S):
         "duration_ms": result_obj.get("duration_ms", 0),
         "cost_usd": result_obj.get("total_cost_usd", 0),
         "is_error": result_obj.get("is_error", False),
+        "raw_stream": stdout,
     }
 
 
@@ -184,23 +199,29 @@ Judge whether the agent's conclusion identifies the true root cause, and whether
     ]
     try:
         proc = _run_claude_isolated(argv, timeout_s)
-    except subprocess.TimeoutExpired:
-        return {**fallback, "reasoning": "judge timed out"}
+        stdout, stderr, returncode = proc.stdout, proc.stderr, proc.returncode
+    except subprocess.TimeoutExpired as e:
+        # --output-format json prints its single result object only once
+        # the whole response is ready, so a timeout rarely leaves anything
+        # parseable here — still captured for the raw-output record.
+        stdout = (e.stdout or b"").decode("utf-8", errors="replace")
+        return {**fallback, "reasoning": "judge timed out", "raw_output": stdout}
 
     try:
-        outer = json.loads(proc.stdout)
+        outer = json.loads(stdout)
         text = outer.get("result", "")
     except json.JSONDecodeError:
-        text = proc.stdout
+        text = stdout
 
     idx = text.find("{")
     if idx == -1:
         return {
             **fallback,
             "reasoning": (
-                f"judge produced no parseable JSON (exit {proc.returncode}): "
-                f"{proc.stderr[-500:]}"
+                f"judge produced no parseable JSON (exit {returncode}): "
+                f"{stderr[-500:]}"
             ),
+            "raw_output": stdout,
         }
     try:
         verdict, _ = json.JSONDecoder().raw_decode(text[idx:])
@@ -208,13 +229,15 @@ Judge whether the agent's conclusion identifies the true root cause, and whether
         return {
             **fallback,
             "reasoning": (
-                f"judge JSON failed to parse (exit {proc.returncode}): "
-                f"{proc.stderr[-500:]}"
+                f"judge JSON failed to parse (exit {returncode}): "
+                f"{stderr[-500:]}"
             ),
+            "raw_output": stdout,
         }
 
     for key in ("root_cause_match", "hallucinated", "hallucination_note", "reasoning"):
         verdict.setdefault(key, fallback[key])
+    verdict["raw_output"] = stdout
     return verdict
 
 
@@ -240,8 +263,13 @@ def run_scenario(scenario, results_dir):
             )
         time.sleep(WAIT_S)
 
+    raw_stream = agent.pop("raw_stream", "")
+    (results_dir / f"{name}_raw.jsonl").write_text(raw_stream)
+
     print("  judging...")
     verdict = run_judge(agent["result"], scenario["ground_truth"])
+    judge_raw = verdict.pop("raw_output", "")
+    (results_dir / f"{name}_judge_raw.json").write_text(judge_raw)
 
     result = {
         "scenario": name,
