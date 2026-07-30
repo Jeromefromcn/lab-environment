@@ -173,11 +173,11 @@ def run_scenario(scenario, results_dir):
     name = scenario["name"]
     print(f"=== {name} ===")
 
-    print("  injecting...")
-    inject(name)
-    time.sleep(WAIT_S)
-
     try:
+        print("  injecting...")
+        inject(name)
+        time.sleep(WAIT_S)
+
         print(f"  running agent (timeout {AGENT_TIMEOUT_S}s)...")
         agent = run_agent(scenario["symptom"])
     finally:
@@ -220,7 +220,10 @@ def main():
 
     print("Pre-flight: resetting all known scenarios...")
     for s in all_scenarios:
-        reset(s["name"])
+        try:
+            reset(s["name"])
+        except Exception as e:
+            print(f"  warning: pre-flight reset failed for {s['name']}: {e}", file=sys.stderr)
 
     run_id = datetime.now().strftime("%Y%m%d-%H%M%S")
     results_dir = REPO_ROOT / "eval" / "results" / run_id
