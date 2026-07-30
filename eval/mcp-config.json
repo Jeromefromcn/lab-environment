@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ops-toolkit": {
+      "type": "http",
+      "url": "http://localhost:8865/mcp"
+    }
+  }
+}
