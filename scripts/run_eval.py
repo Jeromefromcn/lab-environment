@@ -205,6 +205,33 @@ def run_scenario(scenario, results_dir):
     return result
 
 
+def write_summary(results_dir):
+    rows = []
+    for jf in sorted(results_dir.glob("*.json")):
+        with open(jf) as f:
+            r = json.load(f)
+        if "error" in r and "verdict" not in r:
+            rows.append((r["scenario"], "ERROR", "-", "-", "-"))
+            continue
+        v = r.get("verdict", {})
+        rows.append((
+            r["scenario"],
+            v.get("root_cause_match", "?"),
+            v.get("hallucinated", "?"),
+            r.get("tool_call_count", "?"),
+            r.get("duration_ms", "?"),
+        ))
+
+    lines = [
+        "| Scenario | Root Cause Match | Hallucinated | Tool Calls | Duration (ms) |",
+        "|---|---|---|---|---|",
+    ]
+    for scenario, match, halluc, calls, dur in rows:
+        lines.append(f"| {scenario} | {match} | {halluc} | {calls} | {dur} |")
+
+    (results_dir / "summary.md").write_text("\n".join(lines) + "\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scenario", help="Run only this scenario by name (default: all)")
@@ -238,7 +265,9 @@ def main():
                 json.dumps({"scenario": scenario["name"], "error": str(e)}, indent=2)
             )
 
+    write_summary(results_dir)
     print(f"\nResults written to {results_dir}")
+    print(f"Summary: {results_dir / 'summary.md'}")
 
 
 if __name__ == "__main__":
