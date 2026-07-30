@@ -28,7 +28,7 @@ These 3 repos don't share Claude Code session context — a session working in t
 - `./scripts/build.sh` — build service images from the petclinic fork + the MCP server image, tag all as `ops-lab/<service>:dev`
 - `./scripts/init-consul-kv.sh` — seed base config into Consul KV. Run after every `docker-compose up` — Consul runs in `-dev` mode and does not persist data.
 - `./scripts/inject-chaos.sh <scenario>` — trigger a fault from `scenarios/scenarios.yaml`
-- `./scripts/run-eval.sh` — batch-run all scenarios, score agent accuracy against ground truth
+- `./scripts/run-eval.sh` — batch-run all scenarios, score agent accuracy against ground truth. Requires `python3` + `PyYAML` (`pip install pyyaml`) and a logged-in `claude` CLI on PATH.
 - `./scripts/staged-up.sh` — start the stack in dependency-ordered, paced stages instead of all ~14 containers at once (this host has 4 cores; simultaneous JVM boots spike CPU to ~100%). Prefer this over plain `up -d`. Seeds Consul KV itself between stages 1 and 2, before any business service starts.
 - `./scripts/staged-restart.sh` — restart the 4 business services one at a time (e.g. after `build.sh` produces new images). Prefer this over `docker-compose restart <services>`, which relaunches all 4 JVMs at once and spikes CPU the same way an unstaged startup does.
 - `docker-compose up -d` / `docker-compose down -v` — start everything at once (fine for a quick restart when things are already warm) / fully reset the environment

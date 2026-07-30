@@ -10,7 +10,7 @@ instead of this repo (this repo's own CLAUDE.md documents the answer key).
 """
 import argparse
 import json
-import re
+import os
 import subprocess
 import sys
 import tempfile
@@ -25,11 +25,13 @@ REPO_ROOT = SCRIPT_DIR.parent
 SCENARIOS_FILE = REPO_ROOT / "scenarios" / "scenarios.yaml"
 MCP_CONFIG_PATH = REPO_ROOT / "eval" / "mcp-config.json"
 
-POLL_INTERVAL_S = 5
-POLL_BUFFER_S = 3
+POLL_INTERVAL_S = int(os.environ.get("POLL_INTERVAL_S", "5"))
+POLL_BUFFER_S = int(os.environ.get("POLL_BUFFER_S", "3"))
 WAIT_S = POLL_INTERVAL_S + POLL_BUFFER_S
-AGENT_TIMEOUT_S = 300
-JUDGE_TIMEOUT_S = 120
+AGENT_TIMEOUT_S = int(os.environ.get("AGENT_TIMEOUT_S", "300"))
+JUDGE_TIMEOUT_S = int(os.environ.get("JUDGE_TIMEOUT_S", "120"))
+
+MODEL = "claude-sonnet-5"
 
 ALLOWED_TOOLS = ",".join([
     "mcp__ops-toolkit__search_logs",
@@ -39,6 +41,17 @@ ALLOWED_TOOLS = ",".join([
     "mcp__ops-toolkit__get_service_health",
     "mcp__ops-toolkit__get_service_config",
     "mcp__ops-toolkit__get_active_chaos_scenario",
+])
+
+# --allowedTools alone is not an exclusive whitelist: user/project-scope
+# permissions.allow rules in settings.json (e.g. "Bash(git add *)") still
+# apply to any `claude -p` invocation regardless of --allowedTools. Deny
+# overrides allow, so --disallowedTools is what actually closes the agent
+# and judge into their intended read-only/no-tool sandboxes.
+DISALLOWED_TOOLS = ",".join([
+    "Bash", "Read", "Write", "Edit", "NotebookEdit",
+    "Glob", "Grep", "WebFetch", "WebSearch", "Task",
+    "mcp__ops-toolkit__toggle_chaos_scenario",
 ])
 
 
@@ -62,28 +75,38 @@ def reset(name):
     )
 
 
+def _run_claude_isolated(argv, timeout_s):
+    """Runs `claude` with argv appended, from a fresh temp-dir cwd, with no
+    stdin. Returns the completed subprocess.CompletedProcess, or raises
+    subprocess.TimeoutExpired."""
+    with tempfile.TemporaryDirectory() as workdir:
+        return subprocess.run(
+            ["claude"] + argv,
+            cwd=workdir,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+        )
+
+
 def run_agent(symptom, timeout_s=AGENT_TIMEOUT_S):
     prompt = f"{symptom} Please investigate the root cause and report your conclusion."
-    with tempfile.TemporaryDirectory() as workdir:
-        try:
-            proc = subprocess.run(
-                [
-                    "claude", "-p", prompt,
-                    "--strict-mcp-config", "--mcp-config", str(MCP_CONFIG_PATH),
-                    "--allowedTools", ALLOWED_TOOLS,
-                    "--output-format", "stream-json", "--verbose",
-                ],
-                cwd=workdir,
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                timeout=timeout_s,
-            )
-        except subprocess.TimeoutExpired:
-            return {
-                "tool_call_count": 0, "result": "", "duration_ms": timeout_s * 1000,
-                "cost_usd": 0, "is_error": True, "error": "agent timed out",
-            }
+    argv = [
+        "-p", prompt,
+        "--strict-mcp-config", "--mcp-config", str(MCP_CONFIG_PATH),
+        "--allowedTools", ALLOWED_TOOLS,
+        "--disallowedTools", DISALLOWED_TOOLS,
+        "--model", MODEL,
+        "--output-format", "stream-json", "--verbose",
+    ]
+    try:
+        proc = _run_claude_isolated(argv, timeout_s)
+    except subprocess.TimeoutExpired:
+        return {
+            "tool_call_count": 0, "result": "", "duration_ms": timeout_s * 1000,
+            "cost_usd": 0, "is_error": True, "error": "agent timed out",
+        }
 
     tool_call_count = 0
     result_obj = None
@@ -105,7 +128,10 @@ def run_agent(symptom, timeout_s=AGENT_TIMEOUT_S):
         return {
             "tool_call_count": tool_call_count, "result": "", "duration_ms": 0,
             "cost_usd": 0, "is_error": True,
-            "error": "no result line in agent output",
+            "error": (
+                f"no result line in agent output (exit {proc.returncode}): "
+                f"{proc.stderr[-500:]}"
+            ),
         }
 
     return {
@@ -131,23 +157,25 @@ Known ground truth:
 Judge whether the agent's conclusion identifies the true root cause, and whether it fabricates any evidence not obtainable from the tools it used. Output only this JSON, no other text:
 {{"root_cause_match": "hit or partial or miss", "hallucinated": true or false, "hallucination_note": "...", "reasoning": "..."}}'''
 
+    # root_cause_match defaults to "judge_error" here (not "miss") so the
+    # judge's own internal failures (timeout, unparseable output) are
+    # distinguishable in summary.md from a genuine wrong-diagnosis verdict.
     fallback = {
-        "root_cause_match": "miss", "hallucinated": False,
+        "root_cause_match": "judge_error", "hallucinated": False,
         "hallucination_note": "", "reasoning": "",
     }
 
-    with tempfile.TemporaryDirectory() as workdir:
-        try:
-            proc = subprocess.run(
-                ["claude", "-p", prompt, "--output-format", "json"],
-                cwd=workdir,
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                timeout=timeout_s,
-            )
-        except subprocess.TimeoutExpired:
-            return {**fallback, "reasoning": "judge timed out"}
+    argv = [
+        "-p", prompt,
+        "--strict-mcp-config",
+        "--disallowedTools", DISALLOWED_TOOLS,
+        "--model", MODEL,
+        "--output-format", "json",
+    ]
+    try:
+        proc = _run_claude_isolated(argv, timeout_s)
+    except subprocess.TimeoutExpired:
+        return {**fallback, "reasoning": "judge timed out"}
 
     try:
         outer = json.loads(proc.stdout)
@@ -155,14 +183,25 @@ Judge whether the agent's conclusion identifies the true root cause, and whether
     except json.JSONDecodeError:
         text = proc.stdout
 
-    match = re.search(r"\{.*\}", text, re.DOTALL)
-    if not match:
-        return {**fallback, "reasoning": "judge produced no parseable JSON"}
-
+    idx = text.find("{")
+    if idx == -1:
+        return {
+            **fallback,
+            "reasoning": (
+                f"judge produced no parseable JSON (exit {proc.returncode}): "
+                f"{proc.stderr[-500:]}"
+            ),
+        }
     try:
-        verdict = json.loads(match.group(0))
+        verdict, _ = json.JSONDecoder().raw_decode(text[idx:])
     except json.JSONDecodeError:
-        return {**fallback, "reasoning": "judge JSON failed to parse"}
+        return {
+            **fallback,
+            "reasoning": (
+                f"judge JSON failed to parse (exit {proc.returncode}): "
+                f"{proc.stderr[-500:]}"
+            ),
+        }
 
     for key in ("root_cause_match", "hallucinated", "hallucination_note", "reasoning"):
         verdict.setdefault(key, fallback[key])
@@ -182,7 +221,13 @@ def run_scenario(scenario, results_dir):
         agent = run_agent(scenario["symptom"])
     finally:
         print("  resetting...")
-        reset(name)
+        try:
+            reset(name)
+        except Exception as e:
+            print(
+                f"  WARNING: reset failed for {name}: {e} — chaos toggle may still be on",
+                file=sys.stderr,
+            )
         time.sleep(WAIT_S)
 
     print("  judging...")
@@ -197,6 +242,8 @@ def run_scenario(scenario, results_dir):
         "tool_call_count": agent["tool_call_count"],
         "duration_ms": agent["duration_ms"],
         "cost_usd": agent["cost_usd"],
+        "agent_error": agent.get("error"),
+        "is_error": agent.get("is_error", False),
         "verdict": verdict,
     }
     out_path = results_dir / f"{name}.json"
@@ -208,9 +255,11 @@ def run_scenario(scenario, results_dir):
 def write_summary(results_dir):
     rows = []
     for jf in sorted(results_dir.glob("*.json")):
+        if jf.name == "run.json":
+            continue
         with open(jf) as f:
             r = json.load(f)
-        if "error" in r and "verdict" not in r:
+        if r.get("is_error") or ("error" in r and "verdict" not in r):
             rows.append((r["scenario"], "ERROR", "-", "-", "-"))
             continue
         v = r.get("verdict", {})
@@ -228,6 +277,33 @@ def write_summary(results_dir):
     ]
     for scenario, match, halluc, calls, dur in rows:
         lines.append(f"| {scenario} | {match} | {halluc} | {calls} | {dur} |")
+
+    # Aggregate metrics, computed only over rows that aren't ERROR rows.
+    # "hit" counts as full credit for the hit rate; "partial" and
+    # "judge_error" do not count as a hit but still count toward the
+    # denominator (they're real, non-errored scenario runs).
+    ok_rows = [r for r in rows if r[1] != "ERROR"]
+    n = len(ok_rows)
+
+    lines.append("")
+    lines.append("## Aggregate")
+    lines.append("")
+    if n == 0:
+        lines.append("- No successful scenario runs to aggregate (all errored).")
+    else:
+        hits = sum(1 for r in ok_rows if r[1] == "hit")
+        lines.append(f"- Root cause hit rate: {hits}/{n} ({100 * hits / n:.0f}%)")
+
+        numeric_calls = [r[3] for r in ok_rows if isinstance(r[3], (int, float))]
+        avg_calls = sum(numeric_calls) / len(numeric_calls) if numeric_calls else 0
+        lines.append(f"- Average tool calls: {avg_calls:.1f}")
+
+        numeric_durs = [r[4] for r in ok_rows if isinstance(r[4], (int, float))]
+        avg_dur = sum(numeric_durs) / len(numeric_durs) if numeric_durs else 0
+        lines.append(f"- Average duration: {avg_dur:.0f} ms")
+
+        halluc_count = sum(1 for r in ok_rows if r[2] is True)
+        lines.append(f"- Hallucination rate: {halluc_count}/{n} ({100 * halluc_count / n:.0f}%)")
 
     (results_dir / "summary.md").write_text("\n".join(lines) + "\n")
 
@@ -255,6 +331,17 @@ def main():
     run_id = datetime.now().strftime("%Y%m%d-%H%M%S")
     results_dir = REPO_ROOT / "eval" / "results" / run_id
     results_dir.mkdir(parents=True, exist_ok=True)
+
+    run_meta = {"model": MODEL, "started_at": datetime.now().isoformat()}
+    try:
+        git_sha = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=REPO_ROOT,
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()
+        run_meta["git_sha"] = git_sha
+    except Exception:
+        pass  # best-effort — omit git_sha rather than crash the eval run
+    (results_dir / "run.json").write_text(json.dumps(run_meta, indent=2))
 
     for scenario in scenarios:
         try:

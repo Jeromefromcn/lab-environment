@@ -24,7 +24,7 @@ chaos_scenarios:
   - name: customers_downstream_error
     target: customers-service
     type: dependency_failure
-    symptom: "The owner detail page's pet visit-history section fails to load; users see a generic error, and it started right after a recent change to the aggregation endpoint."
+    symptom: "The owner detail page's pet visit-history section fails to load; users see a generic error, with no obvious pattern by owner or pet."
     trigger: "consul kv put chaos/customers-service/downstream-error true"
     reset: "consul kv put chaos/customers-service/downstream-error false"
     ground_truth: "The aggregation endpoint's server-side call from customers-service to visits-service is forced to return an error, causing the owner visit-history lookup to fail."

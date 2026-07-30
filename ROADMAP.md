@@ -128,12 +128,16 @@ chaos_scenarios:
   - name: redis_connection_timeout
     target: visits-service
     type: dependency_failure
+    symptom: "visits-service P99 latency 飙升，部分请求直接失败，按请求大小/owner 看不出明显规律"
     trigger: "consul kv put chaos/visits-service/redis-timeout true"
-    ground_truth: "Redis 连接池耗尽，导致 Visits Service 查询超时"
+    reset: "consul kv put chaos/visits-service/redis-timeout false"
+    ground_truth: "Redis 连接超时，耗尽连接池，导致 Visits Service 查询超时/失败"
   - name: mysql_slow_query
     target: customers-service
     type: resource_exhaustion
+    symptom: "Grafana 显示 customers-service P99 延迟从平时的 ~50ms 飙升到 3s+，owner 详情页明显卡顿"
     trigger: "toxiproxy-cli toxic add postgres -t latency -a latency=3000"
+    reset: "toxiproxy-cli toxic remove postgres -t latency"
     ground_truth: "数据库连接层延迟 3s，导致 customers 接口 P99 飙升"
 ```
 
