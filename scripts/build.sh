@@ -31,6 +31,17 @@ if [ ! -d "$MCP_DIR" ]; then
   exit 1
 fi
 
+# Immutable tags: a tag must identify exactly one commit, so refuse to build
+# from a dirty tree.
+for repo in "$FORK_DIR" "$MCP_DIR"; do
+  if [ -n "$(git -C "$repo" status --porcelain)" ]; then
+    echo "error: '$repo' has uncommitted changes; commit first so the image tag means something." >&2
+    exit 1
+  fi
+done
+FORK_TAG=$(git -C "$FORK_DIR" rev-parse --short=12 HEAD)
+MCP_TAG=$(git -C "$MCP_DIR" rev-parse --short=12 HEAD)
+
 # maven module dir -> short service name used by docker-compose.yml
 declare -A SERVICES=(
   [spring-petclinic-customers-service]=customers-service
@@ -52,13 +63,17 @@ echo "Building modules: $MODULES"
 for module in "${!SERVICES[@]}"; do
   service="${SERVICES[$module]}"
   src="ops-lab/${module}:latest"
-  dst="ops-lab/${service}:dev"
-  echo "Tagging $src -> $dst"
-  docker tag "$src" "$dst"
+  for tag in dev "$FORK_TAG"; do
+    echo "Tagging $src -> ops-lab/${service}:${tag}"
+    docker tag "$src" "ops-lab/${service}:${tag}"
+  done
 done
 
 echo "Building mcp-toolkit from $MCP_DIR"
-docker build -t ops-lab/mcp-toolkit:dev "$MCP_DIR"
+docker build -t ops-lab/mcp-toolkit:dev -t "ops-lab/mcp-toolkit:${MCP_TAG}" "$MCP_DIR"
 
 echo "Done. Images:"
 docker images "ops-lab/*" --format "  {{.Repository}}:{{.Tag}}"
+
+echo "FORK_TAG=${FORK_TAG}"
+echo "MCP_TAG=${MCP_TAG}"
