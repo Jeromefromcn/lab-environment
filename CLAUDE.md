@@ -16,7 +16,7 @@ These 3 repos don't share Claude Code session context — a session working in t
 
 | Concern | Convention | Consumed by |
 |---|---|---|
-| Consul KV static config | `config/<service>/data/<key>` (`db.host`, `db.port`, `db.name`, `db.user`, `db.password`, `redis.host`, `redis.port`) — seeded by `scripts/init-consul-kv.sh` | fork services, via `spring-cloud-starter-consul-config` (DB config not yet consumed on the fork side — see its `CHANGES.md`) |
+| Consul KV static config | `config/<service>/data/<key>` (`db.host`, `db.port`, `db.name`, `db.user`, `redis.host`, `redis.port`). `db.password` is not in KV — it comes from the `lab-db-credentials` Secret as env `DATA_DB_PASSWORD` — seeded by `scripts/init-consul-kv.sh` | fork services, via `spring-cloud-starter-consul-config` (DB config not yet consumed on the fork side — see its `CHANGES.md`) |
 | Consul KV chaos toggles | `chaos/<service>/<name>` — a separate top-level prefix, deliberately NOT under `config/`, so a toggle write never triggers Spring Cloud Consul Config's watch/refresh | fork's chaos-toggle watcher (planned, not yet implemented — see fork's `CHANGES.md`); MCP's `toggle_chaos_scenario` / `get_active_chaos_scenario` |
 | Service names | `customers-service`, `vets-service`, `visits-service`, `api-gateway` — must equal `spring.application.name` in each fork service | Consul discovery, both KV conventions above, `docker-compose.yml` service names |
 | DB names | `customers`, `vets`, `visits` (`POSTGRES_MULTIPLE_DATABASES` in `docker-compose.yml`) — must equal the `db.name` KV value seeded per service | fork's datasource config (planned, not yet implemented) |

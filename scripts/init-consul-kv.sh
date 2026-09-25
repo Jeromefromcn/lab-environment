@@ -22,6 +22,8 @@ put() {
 
 echo "Seeding base config into Consul KV at $CONSUL_HTTP_ADDR ..."
 
+# db.password is deliberately NOT seeded: on k3s it comes from the
+# lab-db-credentials SealedSecret as DATA_DB_PASSWORD (docker-gitops repo).
 for service in customers-service vets-service visits-service; do
   db_name="${service%-service}"   # customers-service -> customers
   echo "-- $service"
@@ -29,7 +31,6 @@ for service in customers-service vets-service visits-service; do
   put "config/$service/data/db.port" "5432"
   put "config/$service/data/db.name" "$db_name"
   put "config/$service/data/db.user" "petclinic"
-  put "config/$service/data/db.password" "petclinic"
 done
 
 echo "-- visits-service (redis config)"
