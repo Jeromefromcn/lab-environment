@@ -52,7 +52,7 @@ these rows:
 
 | Concern | Convention | Consumed by |
 |---|---|---|
-| DB password | Compose sets `DATA_DB_PASSWORD` on the three business services. k3s keeps the `lab-db-credentials` SealedSecret. | Fork datasource `${data.db.password}` |
+| DB password | Compose sets `DATA_DB_PASSWORD` on Postgres and the three business services. k3s keeps the `lab-db-credentials` SealedSecret. | Fork datasource `${data.db.password}` |
 | Health source | `HEALTH_SOURCE=compose` in compose; `k8s` in k3s. | MCP `get_service_health` |
 | Metrics service label | Every Prometheus target carries `service: <service-name>`. | MCP `query_metric` |
 | Dev entry point | `scripts/dev.sh up\|down\|reset\|eval\|status`. | Operator |
@@ -60,6 +60,16 @@ these rows:
 ## Design
 
 ### 1. `docker-compose.yml`
+
+- Point `postgres` at the same variable, so overriding it does not leave the
+  services authenticating against a server that still expects the default:
+
+  ```yaml
+  POSTGRES_PASSWORD: ${DATA_DB_PASSWORD:-petclinic}
+  ```
+
+  Postgres applies this only when it initialises an empty volume; overriding
+  on an existing stack needs `./scripts/dev.sh reset --yes`.
 
 - Add to `customers-service`, `vets-service`, `visits-service`:
 

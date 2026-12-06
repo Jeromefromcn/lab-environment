@@ -23,7 +23,7 @@ These 3 repos don't share Claude Code session context — a session working in t
 | DB names | `customers`, `vets`, `visits` (`POSTGRES_MULTIPLE_DATABASES` in `docker-compose.yml`) — must equal the `db.name` KV value seeded per service | fork's datasource config (planned, not yet implemented) |
 | Chaos toggle names | `slow-query-enabled`, `downstream-error` (customers-service); `redis-timeout`, `slow-query-enabled` (visits-service) | `scripts/init-consul-kv.sh`, `scenarios/scenarios.yaml`, fork's chaos toggles (planned), MCP |
 | Services actually deployed | Only `customers-service`, `vets-service`, `visits-service`, `api-gateway` are built/run. `admin-server` and `genai-service` exist in the fork's Maven reactor but are never built into `ops-lab/*` images or referenced in `docker-compose.yml` — no further work should target them | `scripts/build.sh`, `docker-compose.yml` |
-| DB password | Compose sets `DATA_DB_PASSWORD` (default `petclinic`) on the three business services. k3s keeps the `lab-db-credentials` SealedSecret. | Fork datasource `${data.db.password}` |
+| DB password | Compose sets `DATA_DB_PASSWORD` (default `petclinic`) on Postgres and the three business services. k3s keeps the `lab-db-credentials` SealedSecret. | Fork datasource `${data.db.password}` |
 | Health source | `HEALTH_SOURCE=compose` in compose; `k8s` in k3s. | MCP `get_service_health` |
 | Metrics service label | Every Prometheus `spring-boot-services` target carries `service: <service-name>`. | MCP `query_metric` |
 | Dev entry point | `scripts/dev.sh up\|down\|reset\|eval\|status\|logs`. | Operator |

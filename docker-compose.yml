@@ -37,7 +37,7 @@ services:
     environment:
       <<: *tz
       POSTGRES_USER: petclinic
-      POSTGRES_PASSWORD: petclinic
+      POSTGRES_PASSWORD: ${DATA_DB_PASSWORD:-petclinic}
       POSTGRES_DB: postgres
       POSTGRES_MULTIPLE_DATABASES: customers,vets,visits
     volumes:
