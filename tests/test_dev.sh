@@ -24,12 +24,14 @@ chmod +x "$TMP/bin/docker"
 
 cat > "$TMP/bin/curl" <<'SH'
 #!/bin/bash
+printf '%s\n' "$*" >> "$FAKE_CURL_LOG"
 exit 0
 SH
 chmod +x "$TMP/bin/curl"
 
 export PATH="$TMP/bin:$PATH"
 export FAKE_DOCKER_LOG="$TMP/docker.log"
+export FAKE_CURL_LOG="$TMP/curl.log"
 
 failures=0
 pass() { echo "PASS: $1"; }
@@ -98,7 +100,9 @@ test_status_all_healthy_exits_0() {
   local out rc healthy
   out=$("$DEV" status 2>&1); rc=$?
   healthy=$(grep -c ': HEALTHY' <<<"$out" || true)
-  if [ "$rc" -eq 0 ] && [ "$healthy" -eq 4 ]; then
+  if [ "$rc" -eq 0 ] && [ "$healthy" -eq 4 ] \
+     && grep -qx 'compose ps -a' "$FAKE_DOCKER_LOG" \
+     && grep -q -- '--max-time 5' "$FAKE_DOCKER_LOG"; then
     pass "${FUNCNAME[0]}"
   else
     fail "${FUNCNAME[0]}" "rc=$rc healthy=$healthy"
@@ -127,6 +131,31 @@ test_eval_passes_args_through() {
   fi
 }
 
+test_wait_ready_bounds_curl() {
+  : > "$FAKE_DOCKER_LOG"
+  (source "$SCRIPT_DIR/../scripts/lib.sh"; wait_ready customers-service 8081 2) >/dev/null 2>&1
+  if grep -q -- '--max-time 5' "$FAKE_DOCKER_LOG"; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "calls=$(tr '\n' ';' < "$FAKE_DOCKER_LOG")"
+  fi
+}
+
+test_reset_yes_down_v_then_up() {
+  : > "$FAKE_DOCKER_LOG"
+  : > "$FAKE_CURL_LOG"
+  local out rc
+  out=$(STAGE_INTERVAL=0 JVM_INTERVAL=0 READY_TIMEOUT=2 "$DEV" reset --yes 2>&1); rc=$?
+  if [ "$rc" -eq 0 ] \
+     && grep -qx 'compose down -v' "$FAKE_DOCKER_LOG" \
+     && grep -q 'compose up -d --wait' "$FAKE_DOCKER_LOG" \
+     && grep -q -- '--max-time 5' "$FAKE_CURL_LOG"; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "rc=$rc docker=$(tr '\n' ';' < "$FAKE_DOCKER_LOG")"
+  fi
+}
+
 test_runs_from_another_cwd() {
   local rc
   (cd "$TMP" && "$DEV" --help >/dev/null 2>&1); rc=$?
@@ -142,6 +171,8 @@ test_logs_passthrough
 test_status_all_healthy_exits_0
 test_status_one_unhealthy_exits_1_after_all_checks
 test_eval_passes_args_through
+test_wait_ready_bounds_curl
+test_reset_yes_down_v_then_up
 test_runs_from_another_cwd
 
 if [ "$failures" -ne 0 ]; then

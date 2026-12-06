@@ -48,7 +48,7 @@ images_missing() {
 
 wait_for_gateway() {
   local waited=0
-  until curl -sf -o /dev/null "$GATEWAY_URL/api/vet/vets"; do
+  until curl -sf --connect-timeout 2 --max-time 5 -o /dev/null "$GATEWAY_URL/api/vet/vets"; do
     sleep 2
     waited=$((waited + 2))
     if [ "$waited" -ge "$UP_TIMEOUT" ]; then
@@ -91,10 +91,10 @@ reset() {
 }
 
 status() {
-  docker compose ps
+  docker compose ps -a
   local svc rc=0
   for svc in customers-service visits-service vets-service api-gateway; do
-    if docker compose exec -T "$svc" curl -sf -o /dev/null \
+    if docker compose exec -T "$svc" curl -sf --connect-timeout 2 --max-time 5 -o /dev/null \
         "http://localhost:${SVC_PORT[$svc]}/actuator/health" 2>/dev/null; then
       echo "  $svc: HEALTHY"
     else

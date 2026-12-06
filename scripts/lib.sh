@@ -11,7 +11,8 @@
 wait_ready() {
   local svc="$1" port="$2" timeout="${3:-40}"
   local waited=0
-  until docker compose exec -T "$svc" curl -sf "http://localhost:$port/actuator/health" >/dev/null 2>&1; do
+  until docker compose exec -T "$svc" curl -sf --connect-timeout 2 --max-time 5 \
+      "http://localhost:$port/actuator/health" >/dev/null 2>&1; do
     sleep 2
     waited=$((waited + 2))
     if [ "$waited" -ge "$timeout" ]; then
