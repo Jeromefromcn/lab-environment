@@ -21,6 +21,8 @@ See [`ROADMAP.md`](./ROADMAP.md) for the full phased plan, component rationale, 
 
 ## Quick start
 
+Prerequisites: Docker with Compose v2 and `curl`. The first `up` builds images, so check out `spring-petclinic-microservices` and `ops-agent-toolkit-mcp` next to this repo (or set `FORK_DIR` / `MCP_DIR`).
+
 ```bash
 git clone <this-repo>
 cd lab-environment
@@ -62,6 +64,13 @@ Runs every scenario in sequence, triggers the agent, and scores its conclusion a
 ```bash
 ./scripts/dev.sh down          # stop, keep volumes
 ./scripts/dev.sh reset --yes   # delete volumes, clean stack
+```
+
+## Tests
+
+```bash
+./tests/test_config.sh   # compose env + Prometheus label contract
+./tests/test_dev.sh      # dev.sh behaviour (stubbed docker/curl)
 ```
 
 ## Full plan
