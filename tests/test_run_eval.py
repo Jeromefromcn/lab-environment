@@ -69,11 +69,31 @@ def test_write_summary_skips_unknown_sidecar(tmp_path):
 def test_write_summary_skips_unparseable_and_non_dict_json(tmp_path):
     _write(tmp_path / "customers_slow_query.json", _result())
     (tmp_path / "broken.json").write_text("{not json")
-    _write(tmp_path / "meta.json", [1, 2, 3])
+    _write(tmp_path / "meta.json", 42)
 
     run_eval.write_summary(tmp_path)
 
     assert len(_rows((tmp_path / "summary.md").read_text())) == 1
+
+
+def test_write_summary_tolerates_invalid_utf8_and_directory(tmp_path):
+    _write(tmp_path / "customers_slow_query.json", _result())
+    (tmp_path / "weird.json").write_bytes(b"\xff\xfe")
+    (tmp_path / "dir.json").mkdir()
+
+    run_eval.write_summary(tmp_path)
+
+    assert len(_rows((tmp_path / "summary.md").read_text())) == 1
+
+
+def test_write_summary_tolerates_non_dict_verdict(tmp_path):
+    _write(tmp_path / "customers_slow_query.json", _result(verdict="not a dict"))
+
+    run_eval.write_summary(tmp_path)
+
+    rows = _rows((tmp_path / "summary.md").read_text())
+    assert len(rows) == 1
+    assert "| ? |" in rows[0]
 
 
 def test_write_summary_keeps_error_rows(tmp_path):
@@ -82,3 +102,11 @@ def test_write_summary_keeps_error_rows(tmp_path):
     run_eval.write_summary(tmp_path)
 
     assert "| vets_down | ERROR | - | - | - |" in (tmp_path / "summary.md").read_text()
+
+
+def test_write_summary_keeps_is_error_rows(tmp_path):
+    _write(tmp_path / "customers_slow_query.json", _result(is_error=True))
+
+    run_eval.write_summary(tmp_path)
+
+    assert "| customers_slow_query | ERROR | - | - | - |" in (tmp_path / "summary.md").read_text()

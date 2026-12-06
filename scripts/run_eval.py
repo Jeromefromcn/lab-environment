@@ -298,14 +298,16 @@ def write_summary(results_dir):
         try:
             with open(jf) as f:
                 r = json.load(f)
-        except json.JSONDecodeError:
+        except (ValueError, OSError):
             continue
         if not isinstance(r, dict) or "scenario" not in r:
             continue
         if r.get("is_error") or ("error" in r and "verdict" not in r):
             rows.append((r["scenario"], "ERROR", "-", "-", "-"))
             continue
-        v = r.get("verdict", {})
+        v = r.get("verdict") or {}
+        if not isinstance(v, dict):
+            v = {}
         rows.append((
             r["scenario"],
             v.get("root_cause_match", "?"),

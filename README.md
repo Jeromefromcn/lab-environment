@@ -68,9 +68,12 @@ Runs every scenario in sequence, triggers the agent, and scores its conclusion a
 
 ## Tests
 
+The Python test needs `pytest` and `PyYAML` (`pip install pytest pyyaml`).
+
 ```bash
-./tests/test_config.sh   # compose env + Prometheus label contract
-./tests/test_dev.sh      # dev.sh behaviour (stubbed docker/curl)
+python3 -m pytest tests/test_run_eval.py   # eval summary writing
+./tests/test_config.sh                     # compose env + Prometheus label contract
+./tests/test_dev.sh                        # dev.sh behaviour (stubbed docker/curl)
 ```
 
 ## Full plan
