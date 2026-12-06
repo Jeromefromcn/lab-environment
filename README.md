@@ -25,10 +25,10 @@ See [`ROADMAP.md`](./ROADMAP.md) for the full phased plan, component rationale, 
 git clone <this-repo>
 cd lab-environment
 
-./scripts/build.sh           # build service images from the petclinic fork
-docker-compose up -d
-./scripts/init-consul-kv.sh  # seed base config — Consul runs in -dev mode, non-persistent
+./scripts/dev.sh up    # builds missing images, starts staged, seeds Consul KV
 ```
+
+Compose is the primary development and evaluation environment. The k3s deployment is a demo-on-demand variant managed from `docker-gitops` and is not required for evaluation — see `docker-gitops: docs/superpowers/specs/2026-12-06-lab-environment-demo-on-demand-design.md`.
 
 Then open:
 
@@ -38,6 +38,8 @@ Then open:
 | Grafana | http://localhost:3100 |
 | Jaeger | http://localhost:16786 |
 | Consul | http://localhost:8600 |
+| Prometheus | http://localhost:9190 |
+| MCP | http://localhost:8865/mcp |
 
 ## Trigger a fault
 
@@ -50,15 +52,16 @@ Scenarios and their ground truth are defined in [`scenarios/scenarios.yaml`](./s
 ## Run a full evaluation
 
 ```bash
-./scripts/run-eval.sh
+./scripts/dev.sh eval
 ```
 
 Runs every scenario in sequence, triggers the agent, and scores its conclusion against ground truth. Results land in `eval/results/`.
 
-## Reset everything
+## Stop and reset
 
 ```bash
-docker-compose down -v
+./scripts/dev.sh down          # stop, keep volumes
+./scripts/dev.sh reset --yes   # delete volumes, clean stack
 ```
 
 ## Full plan

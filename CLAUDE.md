@@ -23,6 +23,10 @@ These 3 repos don't share Claude Code session context — a session working in t
 | DB names | `customers`, `vets`, `visits` (`POSTGRES_MULTIPLE_DATABASES` in `docker-compose.yml`) — must equal the `db.name` KV value seeded per service | fork's datasource config (planned, not yet implemented) |
 | Chaos toggle names | `slow-query-enabled`, `downstream-error` (customers-service); `redis-timeout`, `slow-query-enabled` (visits-service) | `scripts/init-consul-kv.sh`, `scenarios/scenarios.yaml`, fork's chaos toggles (planned), MCP |
 | Services actually deployed | Only `customers-service`, `vets-service`, `visits-service`, `api-gateway` are built/run. `admin-server` and `genai-service` exist in the fork's Maven reactor but are never built into `ops-lab/*` images or referenced in `docker-compose.yml` — no further work should target them | `scripts/build.sh`, `docker-compose.yml` |
+| DB password | Compose sets `DATA_DB_PASSWORD` (default `petclinic`) on the three business services. k3s keeps the `lab-db-credentials` SealedSecret. | Fork datasource `${data.db.password}` |
+| Health source | `HEALTH_SOURCE=compose` in compose; `k8s` in k3s. | MCP `get_service_health` |
+| Metrics service label | Every Prometheus `spring-boot-services` target carries `service: <service-name>`. | MCP `query_metric` |
+| Dev entry point | `scripts/dev.sh up\|down\|reset\|eval\|status\|logs`. | Operator |
 
 ## Key commands
 
@@ -30,6 +34,7 @@ These 3 repos don't share Claude Code session context — a session working in t
 - `./scripts/init-consul-kv.sh` — seed base config into Consul KV. Run after every `docker-compose up` — Consul runs in `-dev` mode and does not persist data.
 - `./scripts/inject-chaos.sh <scenario>` — trigger a fault from `scenarios/scenarios.yaml`
 - `./scripts/run-eval.sh` — batch-run all scenarios, score agent accuracy against ground truth. Requires `python3` + `PyYAML` (`pip install pyyaml`) and a logged-in `claude` CLI on PATH.
+- `./scripts/dev.sh up` — build missing images, start the stack in staged order, wait for the gateway. Prefer this over the individual scripts. `down` keeps volumes; `reset --yes` deletes them; `eval` wraps `run-eval.sh`; `status` checks the four services' health.
 - `./scripts/staged-up.sh` — start the stack in dependency-ordered, paced stages instead of all ~14 containers at once (this host has 4 cores; simultaneous JVM boots spike CPU to ~100%). Prefer this over plain `up -d`. Seeds Consul KV itself between stages 1 and 2, before any business service starts.
 - `./scripts/staged-restart.sh` — restart the 4 business services one at a time (e.g. after `build.sh` produces new images). Prefer this over `docker-compose restart <services>`, which relaunches all 4 JVMs at once and spikes CPU the same way an unstaged startup does.
 - `docker-compose up -d` / `docker-compose down -v` — start everything at once (fine for a quick restart when things are already warm) / fully reset the environment
