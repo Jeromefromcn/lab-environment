@@ -186,6 +186,7 @@ services:
       PROMETHEUS_URL: http://prometheus:9090
       LOKI_URL: http://loki:3100
       JAEGER_URL: http://jaeger:16686
+      HEALTH_SOURCE: compose
     depends_on:
       consul:
         condition: service_healthy
@@ -210,6 +211,7 @@ services:
       <<: *tz
       SPRING_CLOUD_CONSUL_HOST: consul
       SPRING_CLOUD_CONSUL_PORT: "8500"
+      DATA_DB_PASSWORD: ${DATA_DB_PASSWORD:-petclinic}
     depends_on:
       consul:
         condition: service_healthy
@@ -229,6 +231,7 @@ services:
       <<: *tz
       SPRING_CLOUD_CONSUL_HOST: consul
       SPRING_CLOUD_CONSUL_PORT: "8500"
+      DATA_DB_PASSWORD: ${DATA_DB_PASSWORD:-petclinic}
     depends_on:
       consul:
         condition: service_healthy
@@ -247,6 +250,7 @@ services:
       <<: *tz
       SPRING_CLOUD_CONSUL_HOST: consul
       SPRING_CLOUD_CONSUL_PORT: "8500"
+      DATA_DB_PASSWORD: ${DATA_DB_PASSWORD:-petclinic}
     depends_on:
       consul:
         condition: service_healthy
