@@ -293,10 +293,15 @@ def run_scenario(scenario, results_dir):
 def write_summary(results_dir):
     rows = []
     for jf in sorted(results_dir.glob("*.json")):
-        if jf.name == "run.json":
+        if jf.name == "run.json" or jf.name.endswith("_judge_raw.json"):
             continue
-        with open(jf) as f:
-            r = json.load(f)
+        try:
+            with open(jf) as f:
+                r = json.load(f)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(r, dict) or "scenario" not in r:
+            continue
         if r.get("is_error") or ("error" in r and "verdict" not in r):
             rows.append((r["scenario"], "ERROR", "-", "-", "-"))
             continue
