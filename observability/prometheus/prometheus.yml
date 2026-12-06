@@ -12,14 +12,24 @@ scrape_configs:
       - targets: ["consul:8500"]
 
   # Business services expose Spring Boot Actuator's Prometheus endpoint.
-  # Uncomment/extend as each service comes online (Phase 0).
+  # Each target carries its own `service` label so MCP `query_metric` can use
+  # metric{service="<name>"} unchanged on compose.
   - job_name: spring-boot-services
     metrics_path: /actuator/prometheus
     static_configs:
-      - targets:
-          - "customers-service:8081"
-          - "vets-service:8083"
-          - "visits-service:8082"
-          - "api-gateway:8080"
+      - targets: ["customers-service:8081"]
         labels:
           env: lab
+          service: customers-service
+      - targets: ["vets-service:8083"]
+        labels:
+          env: lab
+          service: vets-service
+      - targets: ["visits-service:8082"]
+        labels:
+          env: lab
+          service: visits-service
+      - targets: ["api-gateway:8080"]
+        labels:
+          env: lab
+          service: api-gateway
