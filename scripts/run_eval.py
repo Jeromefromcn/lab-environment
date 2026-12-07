@@ -25,6 +25,18 @@ REPO_ROOT = SCRIPT_DIR.parent
 SCENARIOS_FILE = REPO_ROOT / "scenarios" / "scenarios.yaml"
 MCP_CONFIG_PATH = REPO_ROOT / "eval" / "mcp-config.json"
 
+
+def resolve_mcp_config(mcp_url):
+    """Return the MCP config path to hand `claude`. When mcp_url is set,
+    write a temporary config pointing at it; otherwise use the committed
+    localhost config unchanged."""
+    if not mcp_url:
+        return MCP_CONFIG_PATH
+    fd, name = tempfile.mkstemp(prefix="mcp-config-", suffix=".json")
+    with os.fdopen(fd, "w") as f:
+        json.dump({"mcpServers": {"ops-toolkit": {"type": "http", "url": mcp_url}}}, f)
+    return Path(name)
+
 POLL_INTERVAL_S = int(os.environ.get("POLL_INTERVAL_S", "5"))
 POLL_BUFFER_S = int(os.environ.get("POLL_BUFFER_S", "3"))
 WAIT_S = POLL_INTERVAL_S + POLL_BUFFER_S
@@ -100,11 +112,12 @@ def _run_claude_isolated(argv, timeout_s):
         )
 
 
-def run_agent(symptom, timeout_s=AGENT_TIMEOUT_S):
+def run_agent(symptom, timeout_s=AGENT_TIMEOUT_S, mcp_config=None):
+    config = mcp_config or MCP_CONFIG_PATH
     prompt = f"{symptom} Please investigate the root cause and report your conclusion."
     argv = [
         "-p", prompt,
-        "--strict-mcp-config", "--mcp-config", str(MCP_CONFIG_PATH),
+        "--strict-mcp-config", "--mcp-config", str(config),
         "--allowedTools", ALLOWED_TOOLS,
         "--disallowedTools", DISALLOWED_TOOLS,
         "--model", MODEL,
@@ -168,7 +181,7 @@ def run_agent(symptom, timeout_s=AGENT_TIMEOUT_S):
     }
 
 
-def run_judge(agent_result, ground_truth, timeout_s=JUDGE_TIMEOUT_S):
+def run_judge(agent_result, ground_truth, timeout_s=JUDGE_TIMEOUT_S, mcp_config=None):
     prompt = f'''Agent's conclusion:
 """
 {agent_result}
@@ -193,6 +206,10 @@ Judge whether the agent's conclusion identifies the true root cause, and whether
     argv = [
         "-p", prompt,
         "--strict-mcp-config",
+    ]
+    if mcp_config is not None:
+        argv += ["--mcp-config", str(mcp_config)]
+    argv += [
         "--disallowedTools", DISALLOWED_TOOLS,
         "--model", MODEL,
         "--output-format", "json",
@@ -241,7 +258,7 @@ Judge whether the agent's conclusion identifies the true root cause, and whether
     return verdict
 
 
-def run_scenario(scenario, results_dir):
+def run_scenario(scenario, results_dir, mcp_config=None):
     name = scenario["name"]
     print(f"=== {name} ===")
 
@@ -251,7 +268,7 @@ def run_scenario(scenario, results_dir):
         time.sleep(WAIT_S)
 
         print(f"  running agent (timeout {AGENT_TIMEOUT_S}s)...")
-        agent = run_agent(scenario["symptom"])
+        agent = run_agent(scenario["symptom"], mcp_config=mcp_config)
     finally:
         print("  resetting...")
         try:
@@ -267,7 +284,7 @@ def run_scenario(scenario, results_dir):
     (results_dir / f"{name}_raw.jsonl").write_text(raw_stream)
 
     print("  judging...")
-    verdict = run_judge(agent["result"], scenario["ground_truth"])
+    verdict = run_judge(agent["result"], scenario["ground_truth"], mcp_config=mcp_config)
     judge_raw = verdict.pop("raw_output", "")
     (results_dir / f"{name}_judge_raw.json").write_text(judge_raw)
 
@@ -358,6 +375,9 @@ def main():
     parser.add_argument("--scenario", help="Run only this scenario by name (default: all)")
     args = parser.parse_args()
 
+    mcp_url = os.environ.get("MCP_URL", "")
+    mcp_config = resolve_mcp_config(mcp_url) if mcp_url else None
+
     all_scenarios = load_scenarios()
     scenarios = all_scenarios
     if args.scenario:
@@ -390,7 +410,7 @@ def main():
 
     for scenario in scenarios:
         try:
-            run_scenario(scenario, results_dir)
+            run_scenario(scenario, results_dir, mcp_config)
         except Exception as e:
             print(f"  ERROR: {e}", file=sys.stderr)
             (results_dir / f"{scenario['name']}.json").write_text(
@@ -398,6 +418,8 @@ def main():
             )
 
     write_summary(results_dir)
+    if mcp_config is not None:
+        mcp_config.unlink(missing_ok=True)
     print(f"\nResults written to {results_dir}")
     print(f"Summary: {results_dir / 'summary.md'}")
 

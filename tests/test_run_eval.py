@@ -110,3 +110,36 @@ def test_write_summary_keeps_is_error_rows(tmp_path):
     run_eval.write_summary(tmp_path)
 
     assert "| customers_slow_query | ERROR | - | - | - |" in (tmp_path / "summary.md").read_text()
+
+
+def test_resolve_mcp_config_defaults_to_committed_file():
+    assert run_eval.resolve_mcp_config("") == run_eval.MCP_CONFIG_PATH
+
+
+def test_resolve_mcp_config_writes_custom_url():
+    path = run_eval.resolve_mcp_config("http://100.64.0.5:8865/mcp")
+    try:
+        cfg = json.loads(path.read_text())
+        server = cfg["mcpServers"]["ops-toolkit"]
+        assert server["type"] == "http"
+        assert server["url"] == "http://100.64.0.5:8865/mcp"
+    finally:
+        path.unlink()
+
+
+def test_run_agent_passes_mcp_config(monkeypatch):
+    seen = {}
+
+    class _Proc:
+        stdout = ""
+        stderr = ""
+        returncode = 0
+
+    def fake_isolated(argv, timeout_s):
+        seen["argv"] = argv
+        return _Proc()
+
+    monkeypatch.setattr(run_eval, "_run_claude_isolated", fake_isolated)
+    run_eval.run_agent("symptom", mcp_config=run_eval.MCP_CONFIG_PATH)
+    argv = seen["argv"]
+    assert argv[argv.index("--mcp-config") + 1] == str(run_eval.MCP_CONFIG_PATH)
