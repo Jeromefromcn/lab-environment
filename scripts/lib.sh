@@ -29,3 +29,42 @@ declare -A SVC_PORT=(
   [vets-service]=8083
   [api-gateway]=8080
 )
+
+# Parses KEY=VALUE lines from an env file without executing it. Exports a key
+# only when the shell environment has not already set it, so an explicit
+# `REMOTE_HOST=... ./scripts/dev.sh` beats `.env`. Handles optional single or
+# double quotes, inline ` # comments` on unquoted/quoted values, CRLF line
+# endings, and `=` inside values.
+load_env() {
+  local file="${1:-${ENV_FILE:-${REPO_ROOT:-.}/.env}}"
+  [ -f "$file" ] || return 0
+  local line key value
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    line="${line#"${line%%[![:space:]]*}"}"
+    case "$line" in
+      ''|'#'*) continue ;;
+    esac
+    [[ "$line" == *=* ]] || continue
+    key="${line%%=*}"
+    value="${line#*=}"
+    [[ "$key" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    case "$value" in
+      \"*)
+        value="${value#\"}"
+        value="${value%%\"*}"
+        ;;
+      \'*)
+        value="${value#\'}"
+        value="${value%%\'*}"
+        ;;
+      *)
+        value="${value%%[[:space:]]#*}"
+        value="${value%"${value##*[![:space:]]}"}"
+        ;;
+    esac
+    if [ -z "${!key+x}" ]; then
+      export "$key=$value"
+    fi
+  done < "$file"
+}

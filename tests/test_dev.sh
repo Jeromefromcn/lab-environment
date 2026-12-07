@@ -32,6 +32,7 @@ chmod +x "$TMP/bin/curl"
 export PATH="$TMP/bin:$PATH"
 export FAKE_DOCKER_LOG="$TMP/docker.log"
 export FAKE_CURL_LOG="$TMP/curl.log"
+unset REMOTE_HOST REMOTE_DIR
 
 failures=0
 pass() { echo "PASS: $1"; }
@@ -162,6 +163,47 @@ test_runs_from_another_cwd() {
   [ "$rc" -eq 0 ] && pass "${FUNCNAME[0]}" || fail "${FUNCNAME[0]}" "rc=$rc"
 }
 
+load_env_value() {
+  ( source "$SCRIPT_DIR/../scripts/lib.sh"; load_env "$1"; printf '%s\n' "${!2-}" )
+}
+
+test_load_env_sets_unset_keys() {
+  local f="$TMP/env-basic" host dir
+  printf 'REMOTE_HOST=vps-oracle2\nREMOTE_DIR=/srv/lab\n' > "$f"
+  host=$(load_env_value "$f" REMOTE_HOST)
+  dir=$(load_env_value "$f" REMOTE_DIR)
+  if [ "$host" = "vps-oracle2" ] && [ "$dir" = "/srv/lab" ]; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "host=$host dir=$dir"
+  fi
+}
+
+test_load_env_does_not_override_shell() {
+  local f="$TMP/env-precedence" got
+  printf 'REMOTE_HOST=from-file\n' > "$f"
+  got=$(REMOTE_HOST=from-shell load_env_value "$f" REMOTE_HOST)
+  [ "$got" = "from-shell" ] && pass "${FUNCNAME[0]}" || fail "${FUNCNAME[0]}" "got=$got"
+}
+
+test_load_env_parses_comments_and_quotes() {
+  local f="$TMP/env-parse" host pw inline
+  cat > "$f" <<'EOF'
+# comment line
+REMOTE_HOST="vps oracle"   # inline comment
+DATA_DB_PASSWORD='p=a#s'
+EOF
+  host=$(load_env_value "$f" REMOTE_HOST)
+  pw=$(load_env_value "$f" DATA_DB_PASSWORD)
+  printf 'REMOTE_HOST="vps oracle"   # x\n' > "$TMP/env-inline"
+  inline=$(load_env_value "$TMP/env-inline" REMOTE_HOST)
+  if [ "$host" = "vps oracle" ] && [ "$pw" = "p=a#s" ] && [ "$inline" = "vps oracle" ]; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "host='$host' pw='$pw' inline='$inline'"
+  fi
+}
+
 test_no_args_shows_usage_and_exits_1
 test_help_exits_0
 test_unknown_command_exits_1
@@ -174,6 +216,9 @@ test_eval_passes_args_through
 test_wait_ready_bounds_curl
 test_reset_yes_down_v_then_up
 test_runs_from_another_cwd
+test_load_env_sets_unset_keys
+test_load_env_does_not_override_shell
+test_load_env_parses_comments_and_quotes
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures test(s) failed"
