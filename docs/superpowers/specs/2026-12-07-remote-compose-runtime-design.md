@@ -1,7 +1,7 @@
 # Remote Compose Runtime — Design
 
 Date: 2026-12-07
-Status: draft for approval
+Status: implemented
 
 ## Intent
 
@@ -115,7 +115,9 @@ if REMOTE_HOST is non-empty and REMOTE_EXEC != 1:
         up/reset: ensure remote images first
         ssh "$REMOTE_HOST" "cd '$REMOTE_DIR' && REMOTE_EXEC=1 \
             REMOTE_IP='$REMOTE_IP' REMOTE_BIND_IP='$REMOTE_BIND_IP' \
-            PUBLIC_HOST='$REMOTE_IP' GATEWAY_URL=http://localhost:180 \
+            PUBLIC_HOST='$REMOTE_IP' \
+            GATEWAY_URL=http://<bound-address>:180 \
+            CONSUL_HTTP_ADDR=http://<bound-address>:8600 \
             ./scripts/dev.sh <cmd> <args...>"
 ```
 
@@ -125,8 +127,11 @@ if REMOTE_HOST is non-empty and REMOTE_EXEC != 1:
   shipped, so it is a no-op), then `staged-up.sh`, `wait_for_gateway`, and the
   URL block.
 - URL output uses `PUBLIC_HOST` (default `localhost`), so remote runs print
-  `http://<REMOTE_IP>:180`, etc., while health checks keep using localhost on
-  the runtime host.
+  `http://<REMOTE_IP>:180`, etc.
+- Health checks (`wait_for_gateway`) and `init-consul-kv.sh` target the address
+  the ports actually bind to: `REMOTE_BIND_IP`, or `REMOTE_IP` when that is
+  `0.0.0.0`. A port published only on the tailnet address is not reachable via
+  `localhost` on the runtime host.
 
 ### Repo sync
 
@@ -134,7 +139,7 @@ Before any remote-dispatched command:
 
 ```
 tar -C "$REPO_ROOT" \
-    --exclude=.git --exclude=.venv --exclude=__pycache__ \
+    --exclude=.git --exclude=.claude --exclude=.venv --exclude=__pycache__ \
     --exclude=.pytest_cache --exclude=eval/results \
     --exclude=docker-compose.override.yml \
     -czf - . |
@@ -146,6 +151,8 @@ tar -C "$REPO_ROOT" \
   `REMOTE_EXEC=1`).
 - The local `docker-compose.override.yml` is excluded: remote port binding is
   handled by `BIND_IP` (below), not by a synced override.
+- `.claude/` is excluded: it holds only local worktrees and session state, and
+  syncing one would copy a duplicate tree to the remote host.
 - Extraction is in place and does not delete removed files. Stale files left on
   the remote are harmless for the stack; the README notes how to clean a remote
   checkout (`ssh <host> 'rm -rf <REMOTE_DIR>'`).
