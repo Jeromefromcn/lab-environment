@@ -85,6 +85,26 @@ sync_repo() {
     ssh "$REMOTE_HOST" "mkdir -p $(printf %q "$REMOTE_DIR") && tar -C $(printf %q "$REMOTE_DIR") -xzf -"
 }
 
+ensure_remote_images() {
+  if images_missing; then
+    "$SCRIPT_DIR/build.sh"
+  fi
+  local changed=() img local_id remote_id
+  for img in "${IMAGES[@]}"; do
+    local_id="$(docker image inspect -f '{{.Id}}' "$img")"
+    remote_id="$(ssh "$REMOTE_HOST" "docker image inspect -f '{{.Id}}' $(printf %q "$img") 2>/dev/null" || true)"
+    if [ "$local_id" != "$remote_id" ]; then
+      changed+=("$img")
+    fi
+  done
+  if [ "${#changed[@]}" -eq 0 ]; then
+    echo "remote images match local; nothing to ship"
+    return 0
+  fi
+  echo "shipping ${#changed[@]} image(s): ${changed[*]}"
+  docker save "${changed[@]}" | gzip -1 | ssh "$REMOTE_HOST" 'gunzip | docker load'
+}
+
 remote_dispatch() {
   local cmd="$1"; shift
   local cmdline arg
@@ -168,6 +188,9 @@ if [ -n "$REMOTE_HOST" ] && [ "$REMOTE_EXEC" != "1" ]; then
   fi
   if [ "$cmd" != "eval" ]; then
     sync_repo
+    case "$cmd" in
+      up|reset) ensure_remote_images ;;
+    esac
     REMOTE_BIND_IP="${REMOTE_BIND_IP:-$REMOTE_IP}"
     remote_dispatch "$cmd" "$@"
     exit $?

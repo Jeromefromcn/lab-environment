@@ -370,6 +370,44 @@ test_public_host_in_urls() {
   fi
 }
 
+test_remote_up_skips_shipping_when_ids_match() {
+  : > "$FAKE_DOCKER_LOG"; : > "$FAKE_SSH_LOG"; : > "$FAKE_TAR_LOG"
+  local rc
+  REMOTE_HOST=vps REMOTE_IP=100.64.0.5 FAKE_IMAGE_ID=sha256:same FAKE_SSH_STDOUT=sha256:same \
+    "$DEV" up >/dev/null 2>&1; rc=$?
+  if [ "$rc" -eq 0 ] && ! grep -q 'save' "$FAKE_DOCKER_LOG" \
+     && grep -q './scripts/dev\.sh up' "$FAKE_SSH_LOG"; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "rc=$rc docker=$(tr '\n' ';' < "$FAKE_DOCKER_LOG")"
+  fi
+}
+
+test_remote_up_ships_changed_images() {
+  : > "$FAKE_DOCKER_LOG"; : > "$FAKE_SSH_LOG"
+  local rc
+  REMOTE_HOST=vps REMOTE_IP=100.64.0.5 FAKE_IMAGE_ID=sha256:local FAKE_SSH_STDOUT=sha256:remote \
+    "$DEV" up >/dev/null 2>&1; rc=$?
+  if [ "$rc" -eq 0 ] && grep -q 'save' "$FAKE_DOCKER_LOG" \
+     && grep -q 'docker load' "$FAKE_SSH_LOG"; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "rc=$rc docker=$(tr '\n' ';' < "$FAKE_DOCKER_LOG")"
+  fi
+}
+
+test_missing_remote_image_is_shipped() {
+  : > "$FAKE_DOCKER_LOG"; : > "$FAKE_SSH_LOG"
+  local rc
+  REMOTE_HOST=vps REMOTE_IP=100.64.0.5 FAKE_IMAGE_ID=sha256:local \
+    "$DEV" up >/dev/null 2>&1; rc=$?
+  if [ "$rc" -eq 0 ] && grep -q 'save' "$FAKE_DOCKER_LOG"; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "rc=$rc docker=$(tr '\n' ';' < "$FAKE_DOCKER_LOG")"
+  fi
+}
+
 test_no_args_shows_usage_and_exits_1
 test_help_exits_0
 test_unknown_command_exits_1
@@ -395,6 +433,9 @@ test_shell_env_beats_env_file
 test_remote_dispatch_quotes_arguments
 test_remote_exec_binds_configured_ip
 test_public_host_in_urls
+test_remote_up_skips_shipping_when_ids_match
+test_remote_up_ships_changed_images
+test_missing_remote_image_is_shipped
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures test(s) failed"
