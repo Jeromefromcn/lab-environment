@@ -43,6 +43,43 @@ Then open:
 | Prometheus | http://localhost:9190 |
 | MCP | http://localhost:8865/mcp |
 
+## Running the stack on another host
+
+By default everything runs on this machine. To keep editing and evaluating
+here while the Compose stack runs on another host, put the connection values
+in `.env` (gitignored; shell environment variables take precedence):
+
+```dotenv
+REMOTE_HOST=vps-oracle2                            # SSH alias or host
+REMOTE_DIR=/home/ubuntu/jerome/lab-environment     # stable path on the remote
+REMOTE_IP=                                         # browser/eval address; auto-detected from tailscale
+REMOTE_BIND_IP=                                    # published-port address; defaults to REMOTE_IP
+```
+
+The same commands work unchanged:
+
+```bash
+./scripts/dev.sh up
+```
+
+`up` and `reset` tar the working tree (uncommitted changes included) to
+`REMOTE_DIR`, ship any changed `ops-lab/*:dev` images, and run the stack over
+SSH. `down`, `logs`, and `status` are dispatched the same way. Published ports
+bind to `REMOTE_IP` (tailnet only) unless `REMOTE_BIND_IP` is set;
+`REMOTE_BIND_IP=0.0.0.0` exposes them publicly. The remote host needs only
+Docker, `tar`, and SSH — no JDK, Maven, or rsync.
+
+`eval` stays local: it uses the local `claude` CLI, writes results here, points
+the MCP client at `http://$REMOTE_IP:8865/mcp` (override with `MCP_URL`), and
+dispatches chaos injection over SSH.
+
+Old `:dev` images on the remote are not pruned automatically, and the remote
+checkout is not pruned either. To start clean:
+
+```bash
+ssh <host> 'rm -rf <REMOTE_DIR>'
+```
+
 ## Trigger a fault
 
 ```bash
@@ -73,7 +110,7 @@ The Python test needs `pytest` and `PyYAML` (`pip install pytest pyyaml`).
 ```bash
 python3 -m pytest tests/test_run_eval.py   # eval summary writing
 ./tests/test_config.sh                     # compose env + Prometheus label contract
-./tests/test_dev.sh                        # dev.sh behaviour (stubbed docker/curl)
+./tests/test_dev.sh                        # dev.sh + remote dispatch (stubbed docker/curl/ssh/tar)
 ```
 
 ## Full plan
