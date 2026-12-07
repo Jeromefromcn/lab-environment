@@ -9,6 +9,13 @@ cd "$REPO_ROOT"
 
 # shellcheck source=lib.sh
 source "$SCRIPT_DIR/lib.sh"
+load_env
+
+REMOTE_HOST="${REMOTE_HOST:-}"
+REMOTE_EXEC="${REMOTE_EXEC:-0}"
+REMOTE_DIR="${REMOTE_DIR:-$REPO_ROOT}"
+REMOTE_IP="${REMOTE_IP:-}"
+REMOTE_BIND_IP="${REMOTE_BIND_IP:-}"
 
 IMAGES=(
   ops-lab/customers-service:dev
@@ -18,7 +25,14 @@ IMAGES=(
   ops-lab/mcp-toolkit:dev
 )
 GATEWAY_URL="${GATEWAY_URL:-http://localhost:180}"
+PUBLIC_HOST="${PUBLIC_HOST:-localhost}"
 UP_TIMEOUT="${UP_TIMEOUT:-300}"
+
+# The remote invocation is told which host address to publish on; Compose
+# substitutes BIND_IP in docker-compose.yml.
+if [ "$REMOTE_EXEC" = "1" ] && [ -n "$REMOTE_BIND_IP" ]; then
+  export BIND_IP="$REMOTE_BIND_IP"
+fi
 
 usage() {
   cat >&2 <<'EOF'
@@ -31,6 +45,8 @@ Commands:
   eval [args...]     Run the eval suite (args pass to scripts/run-eval.sh).
   status             Show compose status and business-service health.
   logs [service...]  Follow logs (all services if none given).
+
+Set REMOTE_HOST in .env (or the environment) to run the stack on another host.
 EOF
 }
 
@@ -44,6 +60,39 @@ images_missing() {
     fi
   done
   return 1
+}
+
+resolve_remote_ip() {
+  if [ -n "$REMOTE_IP" ]; then
+    printf '%s\n' "$REMOTE_IP"
+    return 0
+  fi
+  local ip
+  ip="$(ssh "$REMOTE_HOST" 'tailscale ip -4 | head -1' 2>/dev/null || true)"
+  if [ -z "$ip" ]; then
+    echo "error: could not detect REMOTE_IP on $REMOTE_HOST; set REMOTE_IP in .env" >&2
+    return 1
+  fi
+  printf '%s\n' "$ip"
+}
+
+sync_repo() {
+  tar -C "$REPO_ROOT" \
+    --exclude=.git --exclude=.venv --exclude=__pycache__ \
+    --exclude=.pytest_cache --exclude=eval/results \
+    --exclude=docker-compose.override.yml \
+    -czf - . |
+    ssh "$REMOTE_HOST" "mkdir -p $(printf %q "$REMOTE_DIR") && tar -C $(printf %q "$REMOTE_DIR") -xzf -"
+}
+
+remote_dispatch() {
+  local cmd="$1"; shift
+  local cmdline arg
+  cmdline="cd $(printf %q "$REMOTE_DIR") && REMOTE_EXEC=1 REMOTE_IP=$(printf %q "$REMOTE_IP") REMOTE_BIND_IP=$(printf %q "$REMOTE_BIND_IP") PUBLIC_HOST=$(printf %q "$REMOTE_IP") GATEWAY_URL=http://localhost:180 ./scripts/dev.sh $(printf %q "$cmd")"
+  for arg in "$@"; do
+    cmdline+=" $(printf %q "$arg")"
+  done
+  ssh "$REMOTE_HOST" "$cmdline"
 }
 
 wait_for_gateway() {
@@ -68,12 +117,12 @@ up() {
   wait_for_gateway
   cat <<EOF
 Stack is up:
-  App        $GATEWAY_URL
-  Grafana    http://localhost:3100
-  Jaeger     http://localhost:16786
-  Consul     http://localhost:8600
-  Prometheus http://localhost:9190
-  MCP        http://localhost:8865/mcp
+  App        http://$PUBLIC_HOST:180
+  Grafana    http://$PUBLIC_HOST:3100
+  Jaeger     http://$PUBLIC_HOST:16786
+  Consul     http://$PUBLIC_HOST:8600
+  Prometheus http://$PUBLIC_HOST:9190
+  MCP        http://$PUBLIC_HOST:8865/mcp
 EOF
 }
 
@@ -111,6 +160,19 @@ if [ -z "$cmd" ]; then
   exit 1
 fi
 shift
+
+if [ -n "$REMOTE_HOST" ] && [ "$REMOTE_EXEC" != "1" ]; then
+  REMOTE_IP="$(resolve_remote_ip)"
+  if [ "$cmd" = "eval" ]; then
+    export REMOTE_HOST REMOTE_DIR REMOTE_IP
+  fi
+  if [ "$cmd" != "eval" ]; then
+    sync_repo
+    REMOTE_BIND_IP="${REMOTE_BIND_IP:-$REMOTE_IP}"
+    remote_dispatch "$cmd" "$@"
+    exit $?
+  fi
+fi
 
 case "$cmd" in
   up) up ;;

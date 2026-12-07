@@ -13,6 +13,12 @@ mkdir -p "$TMP/bin"
 cat > "$TMP/bin/docker" <<'SH'
 #!/bin/bash
 printf '%s\n' "$*" >> "$FAKE_DOCKER_LOG"
+if [ "${1:-}" = "image" ] && [ "${2:-}" = "inspect" ] && [ -n "${FAKE_IMAGE_ID:-}" ]; then
+  printf '%s\n' "$FAKE_IMAGE_ID"
+fi
+if [ -n "${BIND_IP:-}" ]; then
+  printf 'BIND_IP=%s\n' "$BIND_IP" >> "$FAKE_DOCKER_LOG"
+fi
 if [ "${1:-}" = "compose" ] && [ "${2:-}" = "exec" ] && [ -n "${FAKE_DOCKER_FAIL_SVC:-}" ]; then
   for arg in "$@"; do
     [ "$arg" = "$FAKE_DOCKER_FAIL_SVC" ] && exit 1
@@ -21,6 +27,37 @@ fi
 exit 0
 SH
 chmod +x "$TMP/bin/docker"
+
+cat > "$TMP/bin/ssh" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >> "$FAKE_SSH_LOG"
+[ -t 0 ] || cat >/dev/null 2>&1 || true
+[ -n "${FAKE_SSH_STDOUT:-}" ] && printf '%s\n' "$FAKE_SSH_STDOUT"
+[ -n "${FAKE_SSH_FAIL:-}" ] && exit 1
+exit 0
+SH
+chmod +x "$TMP/bin/ssh"
+
+cat > "$TMP/bin/tar" <<'SH'
+#!/bin/bash
+printf '%s\n' "$*" >> "$FAKE_TAR_LOG"
+exit 0
+SH
+chmod +x "$TMP/bin/tar"
+
+REAL_PYTHON="$(command -v python3)"
+cat > "$TMP/bin/python3" <<SH
+#!/bin/bash
+if [ -n "\${FAKE_PYTHON_ENV_LOG:-}" ]; then
+  {
+    echo "MCP_URL=\${MCP_URL:-}"
+    echo "REMOTE_HOST=\${REMOTE_HOST:-}"
+  } >> "\$FAKE_PYTHON_ENV_LOG"
+  exit 0
+fi
+exec "$REAL_PYTHON" "\$@"
+SH
+chmod +x "$TMP/bin/python3"
 
 cat > "$TMP/bin/curl" <<'SH'
 #!/bin/bash
@@ -32,7 +69,13 @@ chmod +x "$TMP/bin/curl"
 export PATH="$TMP/bin:$PATH"
 export FAKE_DOCKER_LOG="$TMP/docker.log"
 export FAKE_CURL_LOG="$TMP/curl.log"
-unset REMOTE_HOST REMOTE_DIR
+export FAKE_SSH_LOG="$TMP/ssh.log"
+export FAKE_TAR_LOG="$TMP/tar.log"
+FAKE_PYTHON_ENV_LOG="$TMP/py.log"
+export ENV_FILE="$TMP/env"
+: > "$ENV_FILE"
+unset REMOTE_HOST REMOTE_EXEC REMOTE_DIR REMOTE_IP REMOTE_BIND_IP MCP_URL PUBLIC_HOST BIND_IP
+unset FAKE_IMAGE_ID FAKE_SSH_STDOUT FAKE_SSH_FAIL
 
 failures=0
 pass() { echo "PASS: $1"; }
@@ -204,6 +247,129 @@ EOF
   fi
 }
 
+test_local_mode_no_ssh_or_tar() {
+  : > "$FAKE_SSH_LOG"; : > "$FAKE_TAR_LOG"; : > "$FAKE_DOCKER_LOG"
+  printf 'DATA_DB_PASSWORD=unrelated\n' > "$ENV_FILE"
+  local rc
+  "$DEV" down >/dev/null 2>&1; rc=$?
+  if [ "$rc" -eq 0 ] && [ ! -s "$FAKE_SSH_LOG" ] && [ ! -s "$FAKE_TAR_LOG" ] \
+     && grep -qx 'compose down' "$FAKE_DOCKER_LOG"; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "rc=$rc ssh=$(<"$FAKE_SSH_LOG") tar=$(<"$FAKE_TAR_LOG")"
+  fi
+  : > "$ENV_FILE"
+}
+
+test_remote_down_syncs_and_dispatches() {
+  : > "$FAKE_SSH_LOG"; : > "$FAKE_TAR_LOG"; : > "$FAKE_DOCKER_LOG"
+  local rc
+  REMOTE_HOST=vps-oracle2 REMOTE_DIR=/srv/lab REMOTE_IP=100.64.0.5 \
+    "$DEV" down >/dev/null 2>&1; rc=$?
+  if [ "$rc" -eq 0 ] \
+     && grep -q -- '--exclude=.git' "$FAKE_TAR_LOG" \
+     && grep -q 'cd /srv/lab' "$FAKE_SSH_LOG" \
+     && grep -q 'REMOTE_EXEC=1' "$FAKE_SSH_LOG" \
+     && grep -q 'REMOTE_IP=100\.64\.0\.5' "$FAKE_SSH_LOG" \
+     && grep -q './scripts/dev\.sh down' "$FAKE_SSH_LOG" \
+     && ! grep -q 'compose down' "$FAKE_DOCKER_LOG"; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "rc=$rc ssh=$(<"$FAKE_SSH_LOG")"
+  fi
+}
+
+test_remote_exec_guard_runs_locally() {
+  : > "$FAKE_SSH_LOG"; : > "$FAKE_DOCKER_LOG"
+  local rc
+  REMOTE_HOST=vps REMOTE_EXEC=1 "$DEV" down >/dev/null 2>&1; rc=$?
+  if [ "$rc" -eq 0 ] && grep -qx 'compose down' "$FAKE_DOCKER_LOG" && [ ! -s "$FAKE_SSH_LOG" ]; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "rc=$rc ssh=$(<"$FAKE_SSH_LOG")"
+  fi
+}
+
+test_remote_ip_autodetected() {
+  : > "$FAKE_SSH_LOG"
+  local rc
+  REMOTE_HOST=vps FAKE_SSH_STDOUT=100.64.0.7 "$DEV" down >/dev/null 2>&1; rc=$?
+  if [ "$rc" -eq 0 ] && grep -q 'REMOTE_IP=100\.64\.0\.7' "$FAKE_SSH_LOG"; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "rc=$rc ssh=$(<"$FAKE_SSH_LOG")"
+  fi
+}
+
+test_remote_ip_detection_failure_aborts() {
+  : > "$FAKE_SSH_LOG"; : > "$FAKE_DOCKER_LOG"; : > "$FAKE_TAR_LOG"
+  local out rc
+  out=$(REMOTE_HOST=vps FAKE_SSH_FAIL=1 "$DEV" down 2>&1); rc=$?
+  if [ "$rc" -ne 0 ] && grep -q 'REMOTE_IP' <<<"$out" \
+     && [ ! -s "$FAKE_TAR_LOG" ] && ! grep -q 'compose down' "$FAKE_DOCKER_LOG"; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "rc=$rc out=$out"
+  fi
+}
+
+test_env_file_supplies_remote_config() {
+  : > "$FAKE_SSH_LOG"
+  printf 'REMOTE_HOST=env-host\nREMOTE_DIR=/srv/from-env\nREMOTE_IP=100.64.0.8\n' > "$ENV_FILE"
+  "$DEV" down >/dev/null 2>&1
+  if grep -q 'env-host' "$FAKE_SSH_LOG" && grep -q 'cd /srv/from-env' "$FAKE_SSH_LOG"; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "ssh=$(<"$FAKE_SSH_LOG")"
+  fi
+  : > "$ENV_FILE"
+}
+
+test_shell_env_beats_env_file() {
+  : > "$FAKE_SSH_LOG"
+  printf 'REMOTE_HOST=env-host\nREMOTE_IP=100.64.0.8\n' > "$ENV_FILE"
+  REMOTE_HOST=shell-host "$DEV" down >/dev/null 2>&1
+  if grep -q 'shell-host' "$FAKE_SSH_LOG" && ! grep -q 'env-host' "$FAKE_SSH_LOG"; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "ssh=$(<"$FAKE_SSH_LOG")"
+  fi
+  : > "$ENV_FILE"
+}
+
+test_remote_dispatch_quotes_arguments() {
+  : > "$FAKE_SSH_LOG"
+  REMOTE_HOST=vps REMOTE_IP=100.64.0.5 "$DEV" logs "foo bar" 'x;y' >/dev/null 2>&1
+  if grep -qF 'foo\ bar' "$FAKE_SSH_LOG" && grep -qF 'x\;y' "$FAKE_SSH_LOG"; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "ssh=$(<"$FAKE_SSH_LOG")"
+  fi
+}
+
+test_remote_exec_binds_configured_ip() {
+  : > "$FAKE_DOCKER_LOG"
+  REMOTE_EXEC=1 REMOTE_BIND_IP=100.64.0.5 "$DEV" down >/dev/null 2>&1
+  if grep -qx 'BIND_IP=100.64.0.5' "$FAKE_DOCKER_LOG" && grep -qx 'compose down' "$FAKE_DOCKER_LOG"; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "docker=$(tr '\n' ';' < "$FAKE_DOCKER_LOG")"
+  fi
+}
+
+test_public_host_in_urls() {
+  : > "$FAKE_DOCKER_LOG"; : > "$FAKE_CURL_LOG"
+  local out
+  out=$(REMOTE_EXEC=1 REMOTE_BIND_IP=100.64.0.5 PUBLIC_HOST=100.64.0.5 \
+        STAGE_INTERVAL=0 JVM_INTERVAL=0 READY_TIMEOUT=2 "$DEV" up 2>&1)
+  if grep -q 'App        http://100.64.0.5:180' <<<"$out" \
+     && grep -q 'MCP        http://100.64.0.5:8865/mcp' <<<"$out"; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "out=$out"
+  fi
+}
+
 test_no_args_shows_usage_and_exits_1
 test_help_exits_0
 test_unknown_command_exits_1
@@ -219,6 +385,16 @@ test_runs_from_another_cwd
 test_load_env_sets_unset_keys
 test_load_env_does_not_override_shell
 test_load_env_parses_comments_and_quotes
+test_local_mode_no_ssh_or_tar
+test_remote_down_syncs_and_dispatches
+test_remote_exec_guard_runs_locally
+test_remote_ip_autodetected
+test_remote_ip_detection_failure_aborts
+test_env_file_supplies_remote_config
+test_shell_env_beats_env_file
+test_remote_dispatch_quotes_arguments
+test_remote_exec_binds_configured_ip
+test_public_host_in_urls
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures test(s) failed"
