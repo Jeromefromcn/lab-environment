@@ -229,6 +229,43 @@ test_load_env_does_not_override_shell() {
   [ "$got" = "from-shell" ] && pass "${FUNCNAME[0]}" || fail "${FUNCNAME[0]}" "got=$got"
 }
 
+test_load_env_accepts_export_prefix() {
+  local f="$TMP/env-export" got
+  printf 'export REMOTE_HOST=from-export\n' > "$f"
+  got=$(load_env_value "$f" REMOTE_HOST)
+  [ "$got" = "from-export" ] && pass "${FUNCNAME[0]}" || fail "${FUNCNAME[0]}" "got=$got"
+}
+
+test_load_env_expands_variables() {
+  local f="$TMP/env-expand" dir quoted
+  cat > "$f" <<'EOF'
+LAB_TEST_ROOT=/srv
+REMOTE_DIR=${LAB_TEST_ROOT}/lab
+QUOTED_DIR="${LAB_TEST_ROOT}/quoted"
+EOF
+  dir=$(unset REMOTE_DIR; load_env_value "$f" REMOTE_DIR)
+  quoted=$(unset QUOTED_DIR; load_env_value "$f" QUOTED_DIR)
+  if [ "$dir" = "/srv/lab" ] && [ "$quoted" = "/srv/quoted" ]; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "dir='$dir' quoted='$quoted'"
+  fi
+}
+
+test_load_env_keeps_single_quotes_literal() {
+  local f="$TMP/env-single" got
+  printf "LAB_TEST_LITERAL='\${LAB_TEST_ROOT}/x'\n" > "$f"
+  got=$(load_env_value "$f" LAB_TEST_LITERAL)
+  [ "$got" = '${LAB_TEST_ROOT}/x' ] && pass "${FUNCNAME[0]}" || fail "${FUNCNAME[0]}" "got='$got'"
+}
+
+test_load_env_unescapes_double_quotes() {
+  local f="$TMP/env-escaped" got
+  printf 'LAB_TEST_QUOTED="p\\"w"\n' > "$f"
+  got=$(load_env_value "$f" LAB_TEST_QUOTED)
+  [ "$got" = 'p"w' ] && pass "${FUNCNAME[0]}" || fail "${FUNCNAME[0]}" "got='$got'"
+}
+
 test_load_env_parses_comments_and_quotes() {
   local f="$TMP/env-parse" host pw inline
   cat > "$f" <<'EOF'
@@ -370,6 +407,20 @@ test_public_host_in_urls() {
   fi
 }
 
+test_remote_up_health_urls_use_bound_address() {
+  : > "$FAKE_SSH_LOG"; : > "$FAKE_DOCKER_LOG"; : > "$FAKE_TAR_LOG"
+  local rc
+  REMOTE_HOST=vps REMOTE_IP=100.64.0.5 FAKE_IMAGE_ID=sha256:same FAKE_SSH_STDOUT=sha256:same \
+    "$DEV" up >/dev/null 2>&1; rc=$?
+  if [ "$rc" -eq 0 ] \
+     && grep -q 'GATEWAY_URL=http://100\.64\.0\.5:180' "$FAKE_SSH_LOG" \
+     && grep -q 'CONSUL_HTTP_ADDR=http://100\.64\.0\.5:8600' "$FAKE_SSH_LOG"; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "rc=$rc ssh=$(<"$FAKE_SSH_LOG")"
+  fi
+}
+
 test_remote_up_skips_shipping_when_ids_match() {
   : > "$FAKE_DOCKER_LOG"; : > "$FAKE_SSH_LOG"; : > "$FAKE_TAR_LOG"
   local rc
@@ -485,6 +536,10 @@ test_runs_from_another_cwd
 test_load_env_sets_unset_keys
 test_load_env_does_not_override_shell
 test_load_env_parses_comments_and_quotes
+test_load_env_accepts_export_prefix
+test_load_env_expands_variables
+test_load_env_keeps_single_quotes_literal
+test_load_env_unescapes_double_quotes
 test_local_mode_no_ssh_or_tar
 test_remote_down_syncs_and_dispatches
 test_remote_exec_guard_runs_locally
@@ -495,6 +550,7 @@ test_shell_env_beats_env_file
 test_remote_dispatch_quotes_arguments
 test_remote_exec_binds_configured_ip
 test_public_host_in_urls
+test_remote_up_health_urls_use_bound_address
 test_remote_up_skips_shipping_when_ids_match
 test_remote_up_ships_changed_images
 test_missing_remote_image_is_shipped

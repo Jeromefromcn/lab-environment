@@ -107,8 +107,12 @@ ensure_remote_images() {
 
 remote_dispatch() {
   local cmd="$1"; shift
-  local cmdline arg
-  cmdline="cd $(printf %q "$REMOTE_DIR") && REMOTE_EXEC=1 REMOTE_IP=$(printf %q "$REMOTE_IP") REMOTE_BIND_IP=$(printf %q "$REMOTE_BIND_IP") PUBLIC_HOST=$(printf %q "$REMOTE_IP") GATEWAY_URL=http://localhost:180 ./scripts/dev.sh $(printf %q "$cmd")"
+  local cmdline arg bind="${REMOTE_BIND_IP:-$REMOTE_IP}"
+  # Published ports are reachable on the address they bind to; 0.0.0.0 is
+  # not a connectable address, so health checks on the runtime host use
+  # REMOTE_IP in that case.
+  [ "$bind" = "0.0.0.0" ] && bind="$REMOTE_IP"
+  cmdline="cd $(printf %q "$REMOTE_DIR") && REMOTE_EXEC=1 REMOTE_IP=$(printf %q "$REMOTE_IP") REMOTE_BIND_IP=$(printf %q "$REMOTE_BIND_IP") PUBLIC_HOST=$(printf %q "$REMOTE_IP") GATEWAY_URL=$(printf %q "http://$bind:180") CONSUL_HTTP_ADDR=$(printf %q "http://$bind:8600") ./scripts/dev.sh $(printf %q "$cmd")"
   for arg in "$@"; do
     cmdline+=" $(printf %q "$arg")"
   done
