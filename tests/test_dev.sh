@@ -520,6 +520,36 @@ test_inject_chaos_list_runs_locally() {
   fi
 }
 
+test_init_consul_kv_dispatches_remote() {
+  : > "$FAKE_SSH_LOG"; : > "$FAKE_CURL_LOG"
+  local rc
+  REMOTE_HOST=vps REMOTE_DIR=/srv/lab REMOTE_IP=100.64.0.5 \
+    "$SCRIPT_DIR/../scripts/init-consul-kv.sh" >/dev/null 2>&1; rc=$?
+  if [ "$rc" -eq 0 ] \
+     && grep -q 'cd /srv/lab' "$FAKE_SSH_LOG" \
+     && grep -q 'REMOTE_EXEC=1' "$FAKE_SSH_LOG" \
+     && grep -q 'CONSUL_HTTP_ADDR=http://100\.64\.0\.5:8600' "$FAKE_SSH_LOG" \
+     && grep -q './scripts/init-consul-kv\.sh' "$FAKE_SSH_LOG" \
+     && [ ! -s "$FAKE_CURL_LOG" ]; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "rc=$rc ssh=$(<"$FAKE_SSH_LOG") curl=$(<"$FAKE_CURL_LOG")"
+  fi
+}
+
+test_init_consul_kv_remote_exec_seeds_locally() {
+  : > "$FAKE_SSH_LOG"; : > "$FAKE_CURL_LOG"
+  local rc
+  REMOTE_HOST=vps REMOTE_EXEC=1 CONSUL_HTTP_ADDR=http://100.64.0.5:8600 \
+    "$SCRIPT_DIR/../scripts/init-consul-kv.sh" >/dev/null 2>&1; rc=$?
+  if [ "$rc" -eq 0 ] && [ ! -s "$FAKE_SSH_LOG" ] \
+     && grep -q 'http://100\.64\.0\.5:8600/v1/kv/' "$FAKE_CURL_LOG"; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "rc=$rc ssh=$(<"$FAKE_SSH_LOG") curl=$(<"$FAKE_CURL_LOG")"
+  fi
+}
+
 test_inject_chaos_remote_exec_runs_docker() {
   : > "$FAKE_SSH_LOG"; : > "$FAKE_DOCKER_LOG"
   REMOTE_HOST=vps REMOTE_EXEC=1 \
@@ -570,6 +600,8 @@ test_remote_eval_honours_explicit_mcp_url
 test_inject_chaos_dispatches_remote
 test_inject_chaos_list_runs_locally
 test_inject_chaos_remote_exec_runs_docker
+test_init_consul_kv_dispatches_remote
+test_init_consul_kv_remote_exec_seeds_locally
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures test(s) failed"

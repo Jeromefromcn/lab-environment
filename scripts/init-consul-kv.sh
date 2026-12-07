@@ -12,6 +12,27 @@
 #                                  watch/refresh (see spring-petclinic-microservices/CLAUDE.md)
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+# shellcheck source=lib.sh
+source "$SCRIPT_DIR/lib.sh"
+load_env
+
+REMOTE_HOST="${REMOTE_HOST:-}"
+REMOTE_EXEC="${REMOTE_EXEC:-0}"
+REMOTE_DIR="${REMOTE_DIR:-$REPO_ROOT}"
+REMOTE_IP="${REMOTE_IP:-}"
+
+# With REMOTE_HOST configured, seed the runtime host's Consul, not localhost.
+if [ -n "$REMOTE_HOST" ] && [ "$REMOTE_EXEC" != "1" ]; then
+  if [ -z "$REMOTE_IP" ]; then
+    echo "error: REMOTE_IP is not set; add it to .env or the environment" >&2
+    exit 1
+  fi
+  ssh "$REMOTE_HOST" "cd $(printf %q "$REMOTE_DIR") && REMOTE_EXEC=1 CONSUL_HTTP_ADDR=$(printf %q "http://$REMOTE_IP:8600") ./scripts/init-consul-kv.sh"
+  exit $?
+fi
+
 CONSUL_HTTP_ADDR="${CONSUL_HTTP_ADDR:-http://localhost:8600}"
 
 put() {
