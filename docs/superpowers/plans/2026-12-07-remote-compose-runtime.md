@@ -54,7 +54,7 @@ Tests that pin these inputs are assigned inline to the owning task below.
 - Produces: `load_env [file] -> 0`. Exports every valid `KEY=VALUE` whose key is not already set, from `$1`, else `$ENV_FILE`, else `$REPO_ROOT/.env`. Missing file is a no-op.
 - `ENV_FILE` is a test/override hook; it does not change the default path behaviour.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 In `tests/test_dev.sh`, after the stub `export` lines, add `unset REMOTE_HOST REMOTE_DIR` (so the developer's environment cannot leak into the loader tests), then add a helper and three tests:
 
@@ -103,12 +103,12 @@ EOF
 
 Add the three calls next to the existing test calls at the bottom.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `./tests/test_dev.sh`
 Expected: the three new tests FAIL (`load_env` undefined, values empty); existing tests still pass.
 
-- [ ] **Step 3: Implement `load_env` in `scripts/lib.sh`**
+- [x] **Step 3: Implement `load_env` in `scripts/lib.sh`**
 
 Append to `scripts/lib.sh`:
 
@@ -153,12 +153,12 @@ load_env() {
 }
 ```
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `./tests/test_dev.sh`
 Expected: all tests pass, including the three new ones.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add scripts/lib.sh tests/test_dev.sh
@@ -176,7 +176,7 @@ git commit -m "Add non-executing .env loader with shell-env precedence"
 **Interfaces:**
 - Produces: every published port has the form `"${BIND_IP:-0.0.0.0}:<host>:<container>"`, so Compose substitutes the runtime host address.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Append to `tests/test_config.sh`, before the final `echo "all config tests passed"`:
 
@@ -214,12 +214,12 @@ fi
 echo "   ok"
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `./tests/test_config.sh`
 Expected: FAIL — the default check passes trivially (`host_ip` is already `0.0.0.0`), but the `BIND_IP` override check and the bare-mapping `grep` both fail.
 
-- [ ] **Step 3: Update all six published ports**
+- [x] **Step 3: Update all six published ports**
 
 In `docker-compose.yml`, replace each mapping:
 
@@ -234,12 +234,12 @@ In `docker-compose.yml`, replace each mapping:
 
 Keep each line's trailing comment.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `./tests/test_config.sh`
 Expected: `all config tests passed`.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add docker-compose.yml tests/test_config.sh
@@ -264,7 +264,7 @@ git commit -m "Bind published ports through BIND_IP"
 - Produces env passed to the remote shell: `REMOTE_EXEC=1`, `REMOTE_IP`, `REMOTE_BIND_IP`, `PUBLIC_HOST`, `GATEWAY_URL=http://localhost:180`.
 - `REMOTE_EXEC=1` with `REMOTE_BIND_IP` non-empty exports `BIND_IP=$REMOTE_BIND_IP`.
 
-- [ ] **Step 1: Add stubs and environment isolation to `tests/test_dev.sh`**
+- [x] **Step 1: Add stubs and environment isolation to `tests/test_dev.sh`**
 
 At the top, replace the existing docker stub with this version (the two added
 branches make image IDs and `BIND_IP` observable), then add the new stubs:
@@ -328,7 +328,7 @@ unset REMOTE_HOST REMOTE_EXEC REMOTE_DIR REMOTE_IP REMOTE_BIND_IP MCP_URL PUBLIC
 unset FAKE_IMAGE_ID FAKE_SSH_STDOUT FAKE_SSH_FAIL
 ```
 
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 Add these tests to `tests/test_dev.sh`:
 
@@ -459,12 +459,12 @@ test_public_host_in_urls() {
 
 Add all new test calls next to the existing ones at the bottom.
 
-- [ ] **Step 3: Run tests to verify they fail**
+- [x] **Step 3: Run tests to verify they fail**
 
 Run: `./tests/test_dev.sh`
 Expected: all new remote tests FAIL (no dispatch/sync/quotes; `BIND_IP` never exported; URLs still `localhost`).
 
-- [ ] **Step 4: Implement config defaults, `BIND_IP`, and `PUBLIC_HOST`**
+- [x] **Step 4: Implement config defaults, `BIND_IP`, and `PUBLIC_HOST`**
 
 In `scripts/dev.sh`, keep `REPO_ROOT`/`cd`/`source lib.sh` then immediately call `load_env`. Replace the current `IMAGES=(...)`, `GATEWAY_URL`, and `UP_TIMEOUT` block (lines 13–21) with:
 
@@ -495,7 +495,7 @@ if [ "$REMOTE_EXEC" = "1" ] && [ -n "$REMOTE_BIND_IP" ]; then
 fi
 ```
 
-- [ ] **Step 5: Add the three remote helpers**
+- [x] **Step 5: Add the three remote helpers**
 
 Place these after `images_missing` (or before `up`):
 
@@ -534,7 +534,7 @@ remote_dispatch() {
 }
 ```
 
-- [ ] **Step 6: Dispatch after argument parsing**
+- [x] **Step 6: Dispatch after argument parsing**
 
 After `shift`, before the existing `case "$cmd"`:
 
@@ -555,7 +555,7 @@ fi
 
 The eval branch only resolves/exports here; Task 5 adds `MCP_URL`. Everything else is dispatched and the script exits, so no local `${cmd}` case runs.
 
-- [ ] **Step 7: Print URLs through `PUBLIC_HOST`**
+- [x] **Step 7: Print URLs through `PUBLIC_HOST`**
 
 Replace the `cat <<EOF` block in `up()`:
 
@@ -577,12 +577,12 @@ Add one line to `usage()`:
 Set REMOTE_HOST in .env (or the environment) to run the stack on another host.
 ```
 
-- [ ] **Step 8: Run tests to verify they pass**
+- [x] **Step 8: Run tests to verify they pass**
 
 Run: `./tests/test_dev.sh`
 Expected: all tests pass.
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add scripts/dev.sh tests/test_dev.sh
@@ -601,7 +601,7 @@ git commit -m "Dispatch dev.sh over SSH to a remote compose host"
 - Consumes: `IMAGES`, `images_missing`, `REMOTE_HOST`, `remote_dispatch` (Task 3).
 - Produces: `ensure_remote_images() -> 0` — builds locally if missing, compares each `docker image inspect -f '{{.Id}}'` locally vs over SSH (SSH failure/empty = mismatch), and if any differ runs `docker save <changed...> | gzip -1 | ssh "$REMOTE_HOST" 'gunzip | docker load'`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```bash
 test_remote_up_skips_shipping_when_ids_match() {
@@ -645,12 +645,12 @@ test_missing_remote_image_is_shipped() {
 
 Add the three calls at the bottom.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `./tests/test_dev.sh`
 Expected: the three new tests FAIL — no `docker save` is produced.
 
-- [ ] **Step 3: Implement `ensure_remote_images`**
+- [x] **Step 3: Implement `ensure_remote_images`**
 
 Add after `sync_repo`:
 
@@ -676,7 +676,7 @@ ensure_remote_images() {
 }
 ```
 
-- [ ] **Step 4: Call it for `up` and `reset`**
+- [x] **Step 4: Call it for `up` and `reset`**
 
 In the dispatch block from Task 3, insert this `case` between the existing `sync_repo` and `REMOTE_BIND_IP` lines in the non-eval branch:
 
@@ -686,12 +686,12 @@ In the dispatch block from Task 3, insert this `case` between the existing `sync
     esac
 ```
 
-- [ ] **Step 5: Run tests to verify they pass**
+- [x] **Step 5: Run tests to verify they pass**
 
 Run: `./tests/test_dev.sh`
 Expected: all tests pass.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add scripts/dev.sh tests/test_dev.sh
@@ -710,7 +710,7 @@ git commit -m "Ship changed dev images to the remote compose host"
 - Consumes: `resolve_remote_ip` (Task 3), `FAKE_PYTHON_ENV_LOG` stub.
 - Produces: `dev.sh eval` with `REMOTE_HOST` set exports `REMOTE_HOST`, `REMOTE_DIR`, `REMOTE_IP`, and `MCP_URL` (default `http://$REMOTE_IP:8865/mcp`, explicit `MCP_URL` wins). It performs no sync and no SSH itself.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```bash
 test_remote_eval_exports_mcp_url_without_ssh() {
@@ -742,12 +742,12 @@ test_remote_eval_honours_explicit_mcp_url() {
 
 Add both calls at the bottom.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `./tests/test_dev.sh`
 Expected: both new tests FAIL — `MCP_URL` is empty.
 
-- [ ] **Step 3: Add `MCP_URL` to the eval branch**
+- [x] **Step 3: Add `MCP_URL` to the eval branch**
 
 In the dispatch block's eval branch (Task 3, Step 6), after the exports:
 
@@ -756,12 +756,12 @@ In the dispatch block's eval branch (Task 3, Step 6), after the exports:
     export MCP_URL
 ```
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `./tests/test_dev.sh`
 Expected: all tests pass.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add scripts/dev.sh tests/test_dev.sh
@@ -780,7 +780,7 @@ git commit -m "Point local eval at the remote MCP server"
 - Consumes: `load_env` (Task 1), `REMOTE_HOST`, `REMOTE_DIR`, `REMOTE_EXEC`.
 - Produces: with `REMOTE_HOST` set and `REMOTE_EXEC != 1`, the script re-execs itself on the remote (`REMOTE_EXEC=1 ./scripts/inject-chaos.sh <args>`), passing arguments with `printf %q`. `--list` always runs locally.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```bash
 test_inject_chaos_dispatches_remote() {
@@ -822,12 +822,12 @@ test_inject_chaos_remote_exec_runs_docker() {
 
 Add the three calls at the bottom.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `./tests/test_dev.sh`
 Expected: `test_inject_chaos_dispatches_remote` FAILS (docker exec runs locally). The other two may already pass.
 
-- [ ] **Step 3: Implement the guard**
+- [x] **Step 3: Implement the guard**
 
 In `scripts/inject-chaos.sh`, replace the `SCENARIOS_FILE` setup with:
 
@@ -857,12 +857,12 @@ if [ -n "$REMOTE_HOST" ] && [ "$REMOTE_EXEC" != "1" ]; then
 fi
 ```
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `./tests/test_dev.sh`
 Expected: all tests pass.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add scripts/inject-chaos.sh tests/test_dev.sh
@@ -882,7 +882,7 @@ git commit -m "Dispatch chaos injection to the remote runtime host"
 - `run_agent(..., mcp_config=None)`, `run_judge(..., mcp_config=None)`, and `run_scenario(scenario, results_dir, mcp_config=None)` thread that path to `claude --mcp-config`. The agent defaults to the committed config when `mcp_config` is `None`; the judge adds the flag only when `mcp_config` is not `None`, so local (unconfigured) judge behaviour is unchanged.
 - `main()` reads `MCP_URL` from the environment, resolves a custom config only when it is set, and cleans up the temporary file at the end.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Append to `tests/test_run_eval.py`:
 
@@ -920,12 +920,12 @@ def test_run_agent_passes_mcp_config(monkeypatch):
     assert argv[argv.index("--mcp-config") + 1] == str(run_eval.MCP_CONFIG_PATH)
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `python3 -m pytest tests/test_run_eval.py -v`
 Expected: FAIL — `resolve_mcp_config` and the `mcp_config` keyword do not exist.
 
-- [ ] **Step 3: Implement `resolve_mcp_config`**
+- [x] **Step 3: Implement `resolve_mcp_config`**
 
 Add after `MCP_CONFIG_PATH` near the top:
 
@@ -942,13 +942,13 @@ def resolve_mcp_config(mcp_url):
     return Path(name)
 ```
 
-- [ ] **Step 4: Thread the config through agent, judge, and scenario**
+- [x] **Step 4: Thread the config through agent, judge, and scenario**
 
 - `run_agent(symptom, timeout_s=AGENT_TIMEOUT_S, mcp_config=None)` — set `config = mcp_config or MCP_CONFIG_PATH` and use `str(config)` in the `--mcp-config` argument.
 - `run_judge(agent_result, ground_truth, timeout_s=JUDGE_TIMEOUT_S, mcp_config=None)` — when `mcp_config` is not `None`, add `"--mcp-config", str(mcp_config)` immediately after `"--strict-mcp-config"` in its argv. When it is `None`, leave the argv exactly as it is today.
 - `run_scenario(scenario, results_dir, mcp_config=None)` — pass `mcp_config` to `run_agent(...)` and `run_judge(...)`.
 
-- [ ] **Step 5: Resolve from `MCP_URL` in `main()`**
+- [x] **Step 5: Resolve from `MCP_URL` in `main()`**
 
 After parsing args:
 
@@ -964,12 +964,12 @@ Use `run_scenario(scenario, results_dir, mcp_config)` in the loop, and after `wr
         mcp_config.unlink(missing_ok=True)
 ```
 
-- [ ] **Step 6: Run tests to verify they pass**
+- [x] **Step 6: Run tests to verify they pass**
 
 Run: `python3 -m pytest tests/test_run_eval.py -v`
 Expected: all tests pass.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add scripts/run_eval.py tests/test_run_eval.py
@@ -983,7 +983,7 @@ git commit -m "Let the eval harness target an explicit MCP URL"
 **Files:**
 - Modify: `README.md`
 
-- [ ] **Step 1: Add the remote section**
+- [x] **Step 1: Add the remote section**
 
 Insert after the Quick start URL table:
 
@@ -1026,7 +1026,7 @@ ssh <host> 'rm -rf <REMOTE_DIR>'
 ```
 ````
 
-- [ ] **Step 2: Update the tests description**
+- [x] **Step 2: Update the tests description**
 
 Change the `./tests/test_dev.sh` comment line to mention remote dispatch:
 
@@ -1034,12 +1034,12 @@ Change the `./tests/test_dev.sh` comment line to mention remote dispatch:
 ./tests/test_dev.sh                        # dev.sh + remote dispatch (stubbed docker/curl/ssh/tar)
 ```
 
-- [ ] **Step 3: Verify the docs render and tests still pass**
+- [x] **Step 3: Verify the docs render and tests still pass**
 
 Run: `./tests/test_dev.sh && ./tests/test_config.sh && python3 -m pytest tests/test_run_eval.py -q`
 Expected: all pass.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add README.md
