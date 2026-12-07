@@ -43,4 +43,36 @@ assert got == {
 print("   ok")
 PY
 
+echo "-- published ports bind via BIND_IP"
+BIND_IP= docker compose config --format json | python3 -c '
+import json, sys
+published = {
+    "consul": "8600", "prometheus": "9190", "grafana": "3100",
+    "jaeger": "16786", "mcp-toolkit": "8865", "api-gateway": "180",
+}
+svc = json.load(sys.stdin)["services"]
+for name, host_port in published.items():
+    ports = svc[name]["ports"]
+    assert len(ports) == 1, (name, ports)
+    assert ports[0]["host_ip"] == "0.0.0.0", (name, ports[0])
+    assert str(ports[0]["published"]) == host_port, (name, ports[0])
+print("   ok")
+'
+
+echo "-- BIND_IP override"
+BIND_IP=100.64.0.5 docker compose config --format json | python3 -c '
+import json, sys
+svc = json.load(sys.stdin)["services"]
+for name in ("consul", "prometheus", "grafana", "jaeger", "mcp-toolkit", "api-gateway"):
+    assert svc[name]["ports"][0]["host_ip"] == "100.64.0.5", name
+print("   ok")
+'
+
+echo "-- no bare host port mappings remain"
+if grep -Eq '^[[:space:]]+- "[0-9]+:[0-9]+"' docker-compose.yml; then
+  echo "   found a bare host:container port mapping" >&2
+  exit 1
+fi
+echo "   ok"
+
 echo "all config tests passed"

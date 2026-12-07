@@ -17,7 +17,7 @@ services:
     environment:
       <<: *tz
     ports:
-      - "8600:8500"   # Consul UI + HTTP API (see ROADMAP.md port table)
+      - "${BIND_IP:-0.0.0.0}:8600:8500"   # Consul UI + HTTP API (see ROADMAP.md port table)
     healthcheck:
       test: ["CMD", "consul", "members"]
       interval: 5s
@@ -99,7 +99,7 @@ services:
     volumes:
       - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     ports:
-      - "9190:9090"
+      - "${BIND_IP:-0.0.0.0}:9190:9090"
     logging: *default-logging
     restart: unless-stopped
     deploy:
@@ -116,7 +116,7 @@ services:
     volumes:
       - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
     ports:
-      - "3100:3000"
+      - "${BIND_IP:-0.0.0.0}:3100:3000"
     depends_on:
       - prometheus
       - loki
@@ -166,7 +166,7 @@ services:
       <<: *tz
       COLLECTOR_ZIPKIN_HOST_PORT: ":9411"   # petclinic services report traces in Zipkin format
     ports:
-      - "16786:16686"   # Jaeger UI
+      - "${BIND_IP:-0.0.0.0}:16786:16686"   # Jaeger UI
     logging: *default-logging
     restart: unless-stopped
     deploy:
@@ -191,7 +191,7 @@ services:
       consul:
         condition: service_healthy
     ports:
-      - "8865:8765"   # MCP Server — see ROADMAP.md port table
+      - "${BIND_IP:-0.0.0.0}:8865:8765"   # MCP Server — see ROADMAP.md port table
     logging: *default-logging
     restart: unless-stopped
     deploy:
@@ -273,7 +273,7 @@ services:
       consul:
         condition: service_healthy
     ports:
-      - "180:8080"   # front door — see ROADMAP.md port table
+      - "${BIND_IP:-0.0.0.0}:180:8080"   # front door — see ROADMAP.md port table
     logging: *default-logging
     restart: unless-stopped
     deploy:
