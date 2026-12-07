@@ -185,6 +185,8 @@ if [ -n "$REMOTE_HOST" ] && [ "$REMOTE_EXEC" != "1" ]; then
   REMOTE_IP="$(resolve_remote_ip)"
   if [ "$cmd" = "eval" ]; then
     export REMOTE_HOST REMOTE_DIR REMOTE_IP
+    MCP_URL="${MCP_URL:-http://$REMOTE_IP:8865/mcp}"
+    export MCP_URL
   fi
   if [ "$cmd" != "eval" ]; then
     sync_repo

@@ -408,6 +408,32 @@ test_missing_remote_image_is_shipped() {
   fi
 }
 
+test_remote_eval_exports_mcp_url_without_ssh() {
+  : > "$FAKE_SSH_LOG"; : > "$FAKE_TAR_LOG"; : > "$FAKE_PYTHON_ENV_LOG"
+  local rc
+  REMOTE_HOST=vps REMOTE_DIR=/srv/lab REMOTE_IP=100.64.0.5 FAKE_PYTHON_ENV_LOG="$TMP/py.log" \
+    "$DEV" eval >/dev/null 2>&1; rc=$?
+  if [ "$rc" -eq 0 ] \
+     && grep -qx 'MCP_URL=http://100.64.0.5:8865/mcp' "$TMP/py.log" \
+     && grep -qx 'REMOTE_HOST=vps' "$TMP/py.log" \
+     && [ ! -s "$FAKE_SSH_LOG" ] && [ ! -s "$FAKE_TAR_LOG" ]; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "rc=$rc py=$(<"$TMP/py.log") ssh=$(<"$FAKE_SSH_LOG")"
+  fi
+}
+
+test_remote_eval_honours_explicit_mcp_url() {
+  : > "$FAKE_PYTHON_ENV_LOG"
+  REMOTE_HOST=vps REMOTE_IP=100.64.0.5 MCP_URL=http://custom:8865/mcp FAKE_PYTHON_ENV_LOG="$TMP/py.log" \
+    "$DEV" eval >/dev/null 2>&1
+  if grep -qx 'MCP_URL=http://custom:8865/mcp' "$TMP/py.log"; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "py=$(<"$TMP/py.log")"
+  fi
+}
+
 test_no_args_shows_usage_and_exits_1
 test_help_exits_0
 test_unknown_command_exits_1
@@ -436,6 +462,8 @@ test_public_host_in_urls
 test_remote_up_skips_shipping_when_ids_match
 test_remote_up_ships_changed_images
 test_missing_remote_image_is_shipped
+test_remote_eval_exports_mcp_url_without_ssh
+test_remote_eval_honours_explicit_mcp_url
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures test(s) failed"
