@@ -78,7 +78,7 @@ resolve_remote_ip() {
 
 sync_repo() {
   tar -C "$REPO_ROOT" \
-    --exclude=.git --exclude=.venv --exclude=__pycache__ \
+    --exclude=.git --exclude=.claude --exclude=.venv --exclude=__pycache__ \
     --exclude=.pytest_cache --exclude=eval/results \
     --exclude=docker-compose.override.yml \
     -czf - . |

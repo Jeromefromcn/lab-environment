@@ -316,6 +316,16 @@ test_remote_down_syncs_and_dispatches() {
   fi
 }
 
+test_remote_sync_excludes_claude_state() {
+  : > "$FAKE_TAR_LOG"
+  REMOTE_HOST=vps REMOTE_IP=100.64.0.5 "$DEV" down >/dev/null 2>&1
+  if grep -q -- '--exclude=.claude' "$FAKE_TAR_LOG"; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "tar=$(<"$FAKE_TAR_LOG")"
+  fi
+}
+
 test_remote_exec_guard_runs_locally() {
   : > "$FAKE_SSH_LOG"; : > "$FAKE_DOCKER_LOG"
   local rc
@@ -542,6 +552,7 @@ test_load_env_keeps_single_quotes_literal
 test_load_env_unescapes_double_quotes
 test_local_mode_no_ssh_or_tar
 test_remote_down_syncs_and_dispatches
+test_remote_sync_excludes_claude_state
 test_remote_exec_guard_runs_locally
 test_remote_ip_autodetected
 test_remote_ip_detection_failure_aborts
