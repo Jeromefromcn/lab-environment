@@ -12,7 +12,16 @@
 # inside the consul container, where the CLI ships built in.
 set -euo pipefail
 
-SCENARIOS_FILE="${SCENARIOS_FILE:-$(dirname "$0")/../scenarios/scenarios.yaml}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+# shellcheck source=lib.sh
+source "$SCRIPT_DIR/lib.sh"
+load_env
+
+SCENARIOS_FILE="${SCENARIOS_FILE:-$REPO_ROOT/scenarios/scenarios.yaml}"
+REMOTE_HOST="${REMOTE_HOST:-}"
+REMOTE_EXEC="${REMOTE_EXEC:-0}"
+REMOTE_DIR="${REMOTE_DIR:-$REPO_ROOT}"
 
 usage() {
   echo "Usage: $0 <scenario-name> [--reset]" >&2
@@ -45,6 +54,15 @@ field() {
 if [ "${1:-}" = "--list" ]; then
   list_scenarios
   exit 0
+fi
+
+if [ -n "$REMOTE_HOST" ] && [ "$REMOTE_EXEC" != "1" ]; then
+  remote_args=""
+  for arg in "$@"; do
+    remote_args+=" $(printf %q "$arg")"
+  done
+  ssh "$REMOTE_HOST" "cd $(printf %q "$REMOTE_DIR") && REMOTE_EXEC=1 ./scripts/inject-chaos.sh$remote_args"
+  exit $?
 fi
 
 [ $# -ge 1 ] || usage

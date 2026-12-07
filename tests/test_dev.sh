@@ -434,6 +434,42 @@ test_remote_eval_honours_explicit_mcp_url() {
   fi
 }
 
+test_inject_chaos_dispatches_remote() {
+  : > "$FAKE_SSH_LOG"; : > "$FAKE_DOCKER_LOG"
+  local rc
+  REMOTE_HOST=vps REMOTE_DIR=/srv/lab \
+    "$SCRIPT_DIR/../scripts/inject-chaos.sh" customers_slow_query >/dev/null 2>&1; rc=$?
+  if [ "$rc" -eq 0 ] \
+     && grep -q 'REMOTE_EXEC=1 ./scripts/inject-chaos\.sh customers_slow_query' "$FAKE_SSH_LOG" \
+     && ! grep -q 'compose exec' "$FAKE_DOCKER_LOG"; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "rc=$rc ssh=$(<"$FAKE_SSH_LOG")"
+  fi
+}
+
+test_inject_chaos_list_runs_locally() {
+  : > "$FAKE_SSH_LOG"
+  local out
+  out=$(REMOTE_HOST=vps "$SCRIPT_DIR/../scripts/inject-chaos.sh" --list)
+  if grep -q '^customers_slow_query$' <<<"$out" && [ ! -s "$FAKE_SSH_LOG" ]; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "out=$out ssh=$(<"$FAKE_SSH_LOG")"
+  fi
+}
+
+test_inject_chaos_remote_exec_runs_docker() {
+  : > "$FAKE_SSH_LOG"; : > "$FAKE_DOCKER_LOG"
+  REMOTE_HOST=vps REMOTE_EXEC=1 \
+    "$SCRIPT_DIR/../scripts/inject-chaos.sh" customers_slow_query >/dev/null 2>&1
+  if [ ! -s "$FAKE_SSH_LOG" ] && grep -q 'compose exec -T consul consul kv put' "$FAKE_DOCKER_LOG"; then
+    pass "${FUNCNAME[0]}"
+  else
+    fail "${FUNCNAME[0]}" "docker=$(tr '\n' ';' < "$FAKE_DOCKER_LOG")"
+  fi
+}
+
 test_no_args_shows_usage_and_exits_1
 test_help_exits_0
 test_unknown_command_exits_1
@@ -464,6 +500,9 @@ test_remote_up_ships_changed_images
 test_missing_remote_image_is_shipped
 test_remote_eval_exports_mcp_url_without_ssh
 test_remote_eval_honours_explicit_mcp_url
+test_inject_chaos_dispatches_remote
+test_inject_chaos_list_runs_locally
+test_inject_chaos_remote_exec_runs_docker
 
 if [ "$failures" -ne 0 ]; then
   echo "$failures test(s) failed"
